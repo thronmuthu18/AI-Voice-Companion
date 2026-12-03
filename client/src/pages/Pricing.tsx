@@ -101,7 +101,7 @@ export default function Pricing() {
     const isFree = currentSubscription.plan === "FREE";
 
     return (
-      <div className="rounded-3xl border border-slate-200/50 dark:border-slate-800/60 bg-white/40 dark:bg-slate-950/40 p-6 space-y-4 shadow-xl">
+      <div className="galaxy-glass rounded-3xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Active Plan Settings</span>
@@ -125,7 +125,7 @@ export default function Pricing() {
             {!isFree && currentSubscription.daysRemaining !== null && (
               <div className="flex items-center gap-2">
                 <Info size={14} className="text-slate-400 dark:text-slate-500" />
-                <span className="font-semibold text-blue-650 dark:text-blue-400">{currentSubscription.daysRemaining} days remaining</span>
+                <span className="font-semibold text-blue-600 dark:text-blue-400">{currentSubscription.daysRemaining} days remaining</span>
               </div>
             )}
             {currentSubscription.status === "expired" && (
@@ -159,7 +159,7 @@ export default function Pricing() {
       return (
         <div key={title} className="space-y-2">
           <div className="flex justify-between items-baseline">
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-350">{title}</span>
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{title}</span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-900 dark:text-white">{used}</span> / {isUnlimited ? "Unlimited" : limit}
             </span>
@@ -189,7 +189,7 @@ export default function Pricing() {
     };
 
     return (
-      <div className="rounded-3xl border border-slate-200/50 dark:border-slate-800/60 bg-white/40 dark:bg-slate-950/40 p-6 space-y-6 shadow-xl">
+      <div className="galaxy-glass rounded-3xl p-6 space-y-6">
         <div>
           <h4 className="text-md font-bold text-slate-800 dark:text-white">Daily Limits Dashboard</h4>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Real-time daily usage metrics and quota allocations</p>

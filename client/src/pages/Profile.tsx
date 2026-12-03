@@ -42,10 +42,10 @@ export default function Profile() {
               </div>
             </div>
             
-            <div className="pt-6 border-t border-slate-200/50 dark:border-slate-800/40">
+            <div className="pt-6 border-t border-slate-200/50 dark:border-white/10">
               <Button
                 onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 bg-red-650 hover:bg-red-500 text-white font-semibold py-3 transition rounded-xl duration-200"
+                className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white font-semibold py-3 transition rounded-xl duration-200"
               >
                 <LogOut size={16} />
                 Sign Out
@@ -55,12 +55,12 @@ export default function Profile() {
 
           {/* Right Column: User specs details */}
           <GlassPanel className="p-6 space-y-6 shadow-xl">
-            <h3 className="text-md font-bold text-slate-850 dark:text-white border-b border-slate-200/50 dark:border-slate-800/40 pb-3">
+            <h3 className="text-md font-bold text-slate-800 dark:text-white border-b border-slate-200/50 dark:border-white/10 pb-3">
               Account Information
             </h3>
 
             <div className="space-y-5">
-              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-350">
+              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-300">
                 <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
                   <User size={18} />
                 </div>
@@ -70,7 +70,7 @@ export default function Profile() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-350">
+              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-300">
                 <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
                   <Mail size={18} />
                 </div>
@@ -80,7 +80,7 @@ export default function Profile() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-350">
+              <div className="flex items-center gap-4 text-slate-700 dark:text-slate-300">
                 <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
                   <Calendar size={18} />
                 </div>

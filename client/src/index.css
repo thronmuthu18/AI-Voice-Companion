@@ -1,76 +1,199 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
- 
+
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 222 47% 97%;
+    --foreground: 224 45% 12%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
- 
+    --card: 222 47% 99%;
+    --card-foreground: 224 45% 12%;
+
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
- 
-    --primary: 222.2 47.4% 11.2%;
+    --popover-foreground: 224 45% 12%;
+
+    --primary: 225 78% 55%;
     --primary-foreground: 210 40% 98%;
- 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
- 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
- 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
- 
+
+    --secondary: 220 35% 93%;
+    --secondary-foreground: 224 45% 14%;
+
+    --muted: 220 30% 92%;
+    --muted-foreground: 220 18% 44%;
+
+    --accent: 245 60% 94%;
+    --accent-foreground: 224 45% 14%;
+
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
- 
-    --radius: 0.5rem;
+    --border: 222 30% 86%;
+    --input: 222 30% 88%;
+    --ring: 225 78% 55%;
+
+    --radius: 0.75rem;
+
+    /* Champ.ai Galaxy Glass Design Tokens */
+    --glass-surface: rgba(255, 255, 255, 0.62);
+    --glass-surface-elevated: rgba(255, 255, 255, 0.76);
+    --glass-border: rgba(148, 163, 184, 0.34);
+    --glass-highlight: rgba(255, 255, 255, 0.65);
+    --glass-glow: 0 12px 40px -12px rgba(59, 130, 246, 0.16);
   }
- 
+
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
- 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
- 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
- 
-    --primary: 210 40% 98%;
+    --background: 226 58% 4%;
+    --foreground: 218 40% 96%;
+
+    --card: 226 50% 7%;
+    --card-foreground: 218 40% 96%;
+
+    --popover: 226 52% 8%;
+    --popover-foreground: 218 40% 96%;
+
+    --primary: 221 90% 62%;
     --primary-foreground: 222.2 47.4% 11.2%;
- 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
- 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
- 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
- 
-    --destructive: 0 62.8% 30.6%;
+
+    --secondary: 228 36% 14%;
+    --secondary-foreground: 218 40% 96%;
+
+    --muted: 228 32% 14%;
+    --muted-foreground: 220 22% 66%;
+
+    --accent: 248 42% 18%;
+    --accent-foreground: 218 40% 96%;
+
+    --destructive: 0 62.8% 36%;
     --destructive-foreground: 210 40% 98%;
- 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+
+    --border: 228 35% 19%;
+    --input: 228 35% 18%;
+    --ring: 225 88% 66%;
+
+    --glass-surface: rgba(7, 13, 31, 0.56);
+    --glass-surface-elevated: rgba(10, 18, 42, 0.72);
+    --glass-border: rgba(148, 163, 255, 0.14);
+    --glass-highlight: rgba(147, 197, 253, 0.08);
+    --glass-glow: 0 18px 50px -16px rgba(37, 99, 235, 0.24), 0 0 24px -10px rgba(124, 58, 237, 0.18);
   }
 }
- 
+
 @layer base {
   * {
     @apply border-border;
   }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow-x: hidden;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased selection:bg-blue-500/30 selection:text-white;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@layer components {
+  .galaxy-glass {
+    background: var(--glass-surface);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 0 var(--glass-highlight), var(--glass-glow);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .galaxy-glass-elevated {
+    background: var(--glass-surface-elevated);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 0 var(--glass-highlight), var(--glass-glow);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .galaxy-composer {
+    background: var(--glass-surface-elevated);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 0 var(--glass-highlight), var(--glass-glow);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease, background-color 220ms ease;
+  }
+
+  .galaxy-composer:focus-within {
+    border-color: rgba(99, 102, 241, 0.58);
+    box-shadow:
+      inset 0 1px 0 0 rgba(165, 180, 252, 0.18),
+      0 0 0 3px rgba(59, 130, 246, 0.14),
+      0 18px 50px -14px rgba(59, 130, 246, 0.32),
+      0 0 28px -8px rgba(139, 92, 246, 0.25);
+  }
+}
+
+/* Custom sleek cosmic scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(129, 140, 248, 0.45);
+}
+
+/* Subtle cosmic orb keyframes (used by AiPresence) */
+@keyframes cosmic-orb-breathe {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.06) rotate(180deg);
+  }
+}
+
+@keyframes cosmic-orb-pulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.animate-cosmic-breathe {
+  animation: cosmic-orb-breathe 8s ease-in-out infinite;
+}
+
+.animate-cosmic-pulse {
+  animation: cosmic-orb-pulse 2.2s ease-in-out infinite;
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cosmic-breathe,
+  .animate-cosmic-pulse,
+  .animate-bounce,
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  * {
+    scroll-behavior: auto !important;
   }
 }

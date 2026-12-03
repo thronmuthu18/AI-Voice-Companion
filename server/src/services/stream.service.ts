@@ -5,9 +5,29 @@ import { summarizerService } from "./summarizer";
 import { promptBuilder } from "./promptBuilder";
 import { contextService } from "./context.service";
 import { detectLanguage } from "../utils/langDetector";
+import {
+  webSearchService,
+  WebSearchMetadata,
+  WebSearchMode,
+  WebSearchResult,
+} from "./webSearch.service";
+
+export interface StreamResponseOptions {
+  webSearchMode?: WebSearchMode;
+  hasAttachments?: boolean;
+}
+
+export interface StreamResponsePayload {
+  stream: AsyncGenerator<string, void, unknown>;
+  sources: WebSearchResult[];
+  webSearch: WebSearchMetadata;
+}
 
 export class StreamService {
-  async streamResponse(chatId: string) {
+  async streamResponse(
+    chatId: string,
+    options: StreamResponseOptions = {}
+  ): Promise<StreamResponsePayload> {
     const messages = await messageService.getConversationHistory(chatId);
     if (messages.length === 0) {
       throw new Error("No conversation history found to stream response.");
@@ -19,9 +39,11 @@ export class StreamService {
         ? lastMsg.content
         : lastMsg.content.find((c: any) => c.type === "text")?.text || "";
 
+    const webSearchMode: WebSearchMode = options.webSearchMode || "auto";
+    const hasAttachments = !!options.hasAttachments || Array.isArray(lastMsg.content);
+
     // 1. Language Intelligence: Detect language dynamically
     const detectedLang = detectLanguage(latestUserText);
-    console.log(`[Conversation Intelligence] Detected language: ${detectedLang}`);
 
     // 2. Context Manager turns tracking
     const session = conversationManager.getOrCreateSession(chatId);
@@ -29,13 +51,38 @@ export class StreamService {
     conversationManager.updateSessionLanguage(chatId, detectedLang);
     conversationManager.updateState(chatId, "PROCESSING");
 
-    // 3. Summarizer: Get or update rolling summary
-    const rollingSummary = await summarizerService.getOrUpdateSummary(chatId, messages);
-    const summarySize = summarizerService.getSummarySize(chatId);
-    console.log(`[Conversation Intelligence] Rolling Summary Size: ${summarySize} characters`);
+    // 3. Determine whether to execute real Web Search
+    let sources: WebSearchResult[] = [];
+    let webSearch: WebSearchMetadata = {
+      used: false,
+      mode: webSearchMode,
+      status: "disabled",
+    };
+    let webSearchSection = "";
 
-    // 4. Context reference resolution
-    const activeCtx = await contextService.getActiveContext(chatId);
+    const shouldSearch =
+      webSearchMode === "on" ||
+      (webSearchMode === "auto" && webSearchService.needsWebSearch(latestUserText, hasAttachments));
+
+    if (shouldSearch) {
+      const searchResult = await webSearchService.search(latestUserText, webSearchMode);
+      sources = searchResult.results;
+      webSearch = searchResult.metadata;
+
+      if (sources.length > 0) {
+        webSearchSection = webSearchService.buildSearchContextBlock(latestUserText, sources);
+      } else if (webSearchMode === "on" || webSearch.status !== "unavailable") {
+        webSearchSection =
+          `[Live Web Search Status]: Live web search could not retrieve verified results (${webSearch.error || "unavailable"}).\n` +
+          `Do NOT claim you searched the web or invent live URLs/facts. Briefly state that live search was unavailable, and help using established knowledge where safe.`;
+      }
+    }
+
+    // 4. Run Rolling Summary & Active Context in parallel for lower TTFT
+    const [rollingSummary, activeCtx] = await Promise.all([
+      summarizerService.getOrUpdateSummary(chatId, messages),
+      contextService.getActiveContext(chatId),
+    ]);
     const resolvedContext = contextService.resolveReferences("", activeCtx);
 
     // 5. Prompt Builder compilation
@@ -44,11 +91,9 @@ export class StreamService {
       detectedLang,
       rollingSummary,
       resolvedContext,
-      session
+      session,
+      webSearchSection
     );
-
-    const promptSize = promptBuilder.getPromptSize(systemPrompt, finalUserMessage);
-    console.log(`[Conversation Intelligence] Prompt Size: ${promptSize} characters`);
 
     // 6. Map users multimodal block parts if they uploaded images
     let userContent: any = finalUserMessage;
@@ -61,11 +106,17 @@ export class StreamService {
       });
     }
 
+    // Include up to last 8 prior messages for conversational continuity without heavy payload
+    const recentPriorMessages = messages.slice(Math.max(0, messages.length - 9), messages.length - 1);
     const chatHistory = [
       {
         role: "system" as const,
         content: systemPrompt,
       },
+      ...recentPriorMessages.map((m) => ({
+        role: m.role as "user" | "assistant" | "system",
+        content: m.content,
+      })),
       {
         role: "user" as const,
         content: userContent,
@@ -74,7 +125,6 @@ export class StreamService {
 
     const provider = ProviderRouter.getProviderForAction("chat");
     const startTime = Date.now();
-    console.log(`[StreamService] Sending request to Gemini...`);
 
     let stream;
     // 7. Error Recovery: retry once on connection timeouts
@@ -82,7 +132,7 @@ export class StreamService {
       stream = await provider.streamChat(chatHistory);
     } catch (err) {
       console.warn("[StreamService] Gemini connection failed. Retrying once...", err);
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 400));
       stream = await provider.streamChat(chatHistory);
     }
 
@@ -109,7 +159,11 @@ export class StreamService {
       }
     };
 
-    return responseGenerator();
+    return {
+      stream: responseGenerator(),
+      sources,
+      webSearch,
+    };
   }
 }
 

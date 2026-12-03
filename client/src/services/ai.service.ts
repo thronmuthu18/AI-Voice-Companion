@@ -1,21 +1,40 @@
 import api from "./api";
-import type { AIChatResponse, Attachment } from "../types/api.types";
-import { API_BASE_URL } from "../lib/constants";
+import type {
+  AIChatResponse,
+  Attachment,
+  SourceCitation,
+  WebSearchMetadata,
+  WebSearchMode,
+} from "../types/api.types";
+import { API_BASE_URL, TOKEN_KEY } from "../lib/constants";
+
+export interface StreamMetaEvent {
+  webSearch?: WebSearchMetadata;
+  sources?: SourceCitation[];
+}
+
+export interface SearchStatusResponse {
+  success: boolean;
+  available: boolean;
+  provider: string | null;
+}
 
 export class AIService {
+  async getSearchStatus(): Promise<SearchStatusResponse> {
+    const response = await api.get<SearchStatusResponse>("/ai/search-status");
+    return response.data;
+  }
+
   async generateResponse(
     chatId: string,
     message: string,
     attachments?: Attachment[]
   ): Promise<AIChatResponse> {
-    const response = await api.post<AIChatResponse>(
-      "/ai/chat",
-      {
-        chatId,
-        message,
-        attachments,
-      }
-    );
+    const response = await api.post<AIChatResponse>("/ai/chat", {
+      chatId,
+      message,
+      attachments,
+    });
 
     return response.data;
   }
@@ -25,31 +44,33 @@ export class AIService {
     message: string,
     onMessage: (token: string) => void,
     onComplete?: () => void,
-    attachments?: Attachment[]
+    attachments?: Attachment[],
+    options?: {
+      webSearchMode?: WebSearchMode;
+      onMeta?: (meta: StreamMetaEvent) => void;
+    }
   ): Promise<void> {
-    const token = localStorage.getItem(
-      "champai_access_token"
-    );
+    const token = localStorage.getItem(TOKEN_KEY);
 
-    const response = await fetch(
-      `${API_BASE_URL}/ai/stream`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          chatId,
-          message,
-          attachments: attachments || [],
-        }),
-      }
-    );
+    const response = await fetch(`${API_BASE_URL}/ai/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        chatId,
+        message,
+        attachments: attachments || [],
+        webSearchMode: options?.webSearchMode || "auto",
+      }),
+    });
 
     if (!response.ok) {
       const errBody = await response.json().catch(() => ({}));
-      const err: any = new Error(errBody.message || `Request failed with status ${response.status}`);
+      const err: any = new Error(
+        errBody.message || `Request failed with status ${response.status}`
+      );
       err.code = errBody.code;
       err.feature = errBody.feature;
       err.plan = errBody.plan;
@@ -68,42 +89,60 @@ export class AIService {
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    let sseBuffer = "";
+    let completedCalled = false;
 
-    while (true) {
-      const { done, value } =
-        await reader.read();
-
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-
-      const lines = chunk
-        .split("\n")
-        .filter((line) =>
-          line.startsWith("data:")
-        );
-
+    const processLines = (lines: string[]) => {
       for (const line of lines) {
-        try {
-          const json = JSON.parse(
-            line.replace("data:", "").trim()
-          );
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const jsonStr = trimmed.slice(5).trim();
+        if (!jsonStr) continue;
 
-          if (json.done) {
-            onComplete?.();
-            continue;
+        try {
+          const json = JSON.parse(jsonStr);
+
+          if (json.webSearch || json.sources) {
+            options?.onMeta?.({
+              webSearch: json.webSearch,
+              sources: json.sources,
+            });
           }
 
           if (json.token) {
             onMessage(json.token);
           }
+
+          if (json.done && !completedCalled) {
+            completedCalled = true;
+            onComplete?.();
+          }
         } catch {
-          // skip malformed SSE lines
+          // ignore partial/malformed SSE lines
         }
       }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        if (sseBuffer.trim().length > 0) {
+          processLines(sseBuffer.split("\n"));
+        }
+        if (!completedCalled) {
+          completedCalled = true;
+          onComplete?.();
+        }
+        break;
+      }
+
+      sseBuffer += decoder.decode(value, { stream: true });
+      const lines = sseBuffer.split("\n");
+      sseBuffer = lines.pop() || "";
+      processLines(lines);
     }
   }
 }
 
-export const aiService =
-  new AIService();
+export const aiService = new AIService();

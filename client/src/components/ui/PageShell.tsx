@@ -18,7 +18,7 @@ export default function PageShell({ children, title, description, noCard = false
       className="max-w-5xl mx-auto py-8 px-4 space-y-8"
     >
       <div className="space-y-1.5 text-center md:text-left">
-        <h2 className="text-3xl font-extrabold text-slate-850 dark:text-white tracking-tight">
+        <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
           {title}
         </h2>
         {description && (

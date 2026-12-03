@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppShell from "../components/layout/AppShell";
-import ChatMessages, {
-  ChatMessage,
-} from "../components/chat/ChatMessages";
+import ChatMessages, { ChatMessage } from "../components/chat/ChatMessages";
 import EmptyState from "../components/chat/EmptyState";
 import ChatComposer from "../components/chat/ChatComposer";
 import VoiceModeOverlay from "../components/chat/VoiceModeOverlay";
@@ -12,7 +10,15 @@ import { Upload } from "lucide-react";
 
 export default function Chat() {
   const { currentChat, createChat, fetchChats } = useChatStore();
-  const { messages, isLoading, sendMessage, fetchMessages } = useMessageStore();
+  const {
+    messages,
+    isLoading,
+    sendMessage,
+    fetchMessages,
+    regenerateLastResponse,
+    retryMessage,
+    submitFeedback,
+  } = useMessageStore();
 
   const [isDragging, setIsDragging] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
@@ -34,22 +40,35 @@ export default function Chat() {
     try {
       let chatId = currentChat?._id;
 
-      // Auto-create chat if none is selected
       if (!chatId) {
         const newChat = await createChat("New Chat");
         chatId = newChat._id;
       }
 
       await sendMessage(chatId, content, attachments);
-
-      // Refresh the chat list so the title (updated on server) refreshes
       await fetchChats();
     } catch (err) {
       console.error("Failed to send message:", err);
     }
   };
 
-  // Drag & drop on full chat window
+  const handleRegenerate = async () => {
+    if (!currentChat?._id) return;
+    await regenerateLastResponse(currentChat._id);
+  };
+
+  const handleRetry = async (failedMessageId: string) => {
+    if (!currentChat?._id) return;
+    await retryMessage(currentChat._id, failedMessageId);
+  };
+
+  const handleFeedback = async (
+    messageId: string,
+    feedback: "up" | "down" | null
+  ) => {
+    await submitFeedback(messageId, feedback);
+  };
+
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(true);
@@ -57,11 +76,10 @@ export default function Chat() {
 
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
-    // Only set dragging to false if we exit the parent container
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX;
     const y = e.clientY;
-    
+
     if (
       x < rect.left ||
       x >= rect.right ||
@@ -75,7 +93,7 @@ export default function Chat() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    
+
     const files = Array.from(e.dataTransfer.files);
     if (files.length > 0) {
       setDroppedFiles({
@@ -85,22 +103,26 @@ export default function Chat() {
     }
   };
 
-  // Map backend message format to ChatMessages component interface
-  const formattedMessages: ChatMessage[] = messages.map((msg) => ({
-    id: msg._id,
-    role: msg.role || (msg as any).sender || "user",
-    content: msg.content,
-    attachments: msg.attachments,
-    timestamp: msg.createdAt
-      ? new Date(msg.createdAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-  }));
+  const formattedMessages: ChatMessage[] = useMemo(
+    () =>
+      messages.map((msg) => ({
+        id: msg._id,
+        role: msg.role || (msg as any).sender || "user",
+        content: msg.content,
+        attachments: msg.attachments,
+        sources: msg.sources,
+        webSearch: msg.webSearch,
+        feedback: msg.feedback,
+        isError: msg.isError,
+        timestamp: msg.createdAt
+          ? new Date(msg.createdAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : undefined,
+      })),
+    [messages]
+  );
 
   return (
     <AppShell noPadding noScroll>
@@ -108,27 +130,27 @@ export default function Chat() {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="relative flex flex-1 flex-col h-full overflow-hidden"
+        className="relative flex flex-1 flex-col h-full min-h-0 overflow-hidden"
       >
         {/* Visual Drop Overlay */}
         {isDragging && (
-          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md border-4 border-dashed border-blue-500/50 m-4 rounded-3xl pointer-events-none animate-fade-in">
-            <div className="p-4 rounded-2xl bg-blue-600/10 border border-blue-500/30 text-blue-500 mb-3 animate-bounce">
-              <Upload size={32} />
+          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-md border-2 border-dashed border-blue-400/60 m-3 rounded-3xl pointer-events-none">
+            <div className="p-4 rounded-2xl bg-blue-500/15 border border-blue-400/30 text-blue-400 mb-3">
+              <Upload size={28} />
             </div>
-            <h3 className="text-xl font-bold text-white">Drop files to upload</h3>
-            <p className="text-sm text-slate-400 mt-1">
-              Supports images, PDF, Word, Excel, PowerPoint, Text, and ZIP
+            <h3 className="text-lg font-semibold text-white">Drop files to attach</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Images, PDF, Word, Excel, CSV, Text, Audio & Video
             </p>
           </div>
         )}
 
-        {formattedMessages.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-6 max-w-4xl mx-auto w-full">
-            <div className="w-full flex-1 flex items-center justify-center">
+        {formattedMessages.length === 0 && !isLoading ? (
+          <div className="flex-1 flex flex-col justify-between min-h-0">
+            <div className="flex-1 flex items-center justify-center">
               <EmptyState />
             </div>
-            <div className="w-full pb-8">
+            <div className="w-full pb-2 sm:pb-6">
               <ChatComposer
                 onSend={handleSend}
                 isLoading={isLoading}
@@ -139,7 +161,12 @@ export default function Chat() {
           </div>
         ) : (
           <>
-            <ChatMessages messages={formattedMessages} />
+            <ChatMessages
+              messages={formattedMessages}
+              onRegenerate={handleRegenerate}
+              onRetry={handleRetry}
+              onFeedback={handleFeedback}
+            />
             <ChatComposer
               onSend={handleSend}
               isLoading={isLoading}
@@ -149,7 +176,7 @@ export default function Chat() {
           </>
         )}
 
-        {/* Real-time Voice Conversation Overlay */}
+        {/* Real-time Voice Conversation Overlay (Feature Frozen) */}
         <VoiceModeOverlay
           isOpen={isVoiceOpen}
           onClose={() => setIsVoiceOpen(false)}

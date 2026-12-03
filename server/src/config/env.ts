@@ -59,6 +59,13 @@ const envSchema = z.object({
   EMAIL_FROM_ADDRESS: z.string().default('noreply@champai.app'),
   EMAIL_FROM_NAME: z.string().default('Champ.ai'),
   GOOGLE_CLIENT_ID: z.string().default(''),
+
+  // Web Search Provider Configs (server-side only)
+  WEB_SEARCH_PROVIDER: z.enum(['auto', 'tavily', 'brave', 'serpapi']).default('auto'),
+  TAVILY_API_KEY: z.string().default(''),
+  BRAVE_SEARCH_API_KEY: z.string().default(''),
+  SERPAPI_API_KEY: z.string().default(''),
+  WEB_SEARCH_TIMEOUT_MS: z.coerce.number().min(1000).max(20000).default(8000),
 });
 
 export type Env = z.infer<typeof envSchema>;

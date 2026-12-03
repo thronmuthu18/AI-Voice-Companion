@@ -9,14 +9,14 @@ export class SummarizerService {
   private cache = new Map<string, SummaryCache>();
 
   async getOrUpdateSummary(chatId: string, history: any[]): Promise<string> {
-    // Only summarize if history is substantial (e.g. > 6 turns)
-    if (history.length <= 6) {
+    // Only summarize when history grows beyond the direct context window
+    if (history.length <= 10) {
       return "";
     }
 
     const cached = this.cache.get(chatId);
-    // If the message count hasn't changed since the last summary, return cached summary
-    if (cached && cached.lastMessageCount === history.length) {
+    // Refresh summary only every 4 new messages to prevent blocking every turn
+    if (cached && history.length - cached.lastMessageCount < 4) {
       return cached.summary;
     }
 

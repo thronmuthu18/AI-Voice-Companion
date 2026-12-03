@@ -1,26 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
 export default function BackgroundScene() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isDarkMode, setIsDarkMode] = useState(true);
-
-  // Monitor class list on documentElement for light/dark switches
-  useEffect(() => {
-    const checkTheme = () => {
-      const isDark = document.documentElement.classList.contains("dark");
-      setIsDarkMode(isDark);
-    };
-
-    checkTheme();
-    const observer = new MutationObserver(checkTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -29,10 +11,9 @@ export default function BackgroundScene() {
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    // WebGL renderer
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      alpha: false, // Solid color rendering
+      alpha: true,
       antialias: true,
       powerPreference: "high-performance",
     });
@@ -40,179 +21,133 @@ export default function BackgroundScene() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
     const scene = new THREE.Scene();
-
-    // Camera
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
     camera.position.set(0, 0, 12);
 
-    // Target configuration values for Day vs Night environments
     const targets = {
       clearColor: new THREE.Color(),
-      ambientColor: new THREE.Color(),
-      ambientIntensity: 1.0,
-      light1Color: new THREE.Color(),
-      light1Intensity: 1.0,
-      light2Color: new THREE.Color(),
-      light2Intensity: 1.0,
       nebulaColor1: new THREE.Color(),
       nebulaColor2: new THREE.Color(),
+      midStarColor: new THREE.Color(),
+      dustColor: new THREE.Color(),
     };
 
     const updateTargets = (dark: boolean) => {
       if (dark) {
-        // Deep black-blue midnight space environment
-        targets.clearColor.setHex(0x02040a);
-        targets.ambientColor.setHex(0x0f172a);
-        targets.ambientIntensity = 0.5;
-        targets.light1Color.setHex(0x3b82f6); // Deep blue cosmic glow
-        targets.light1Intensity = 1.8;
-        targets.light2Color.setHex(0x6366f1); // Silver indigo glow
-        targets.light2Intensity = 1.2;
-        targets.nebulaColor1.setHex(0x1e1b4b); // Midnight indigo
-        targets.nebulaColor2.setHex(0x312e81); // Violet-blue nebula gas
+        targets.clearColor.setHex(0x020612);
+        targets.nebulaColor1.setHex(0x1e1b4b);
+        targets.nebulaColor2.setHex(0x312e81);
+        targets.midStarColor.setHex(0x93c5fd);
+        targets.dustColor.setHex(0xa78bfa);
       } else {
-        // Bright cosmic pearl sky environment
-        targets.clearColor.setHex(0xdde3ea); // Pale blue-grey space
-        targets.ambientColor.setHex(0xa5b4fc); // Soft blue-indigo atmospheric fill
-        targets.ambientIntensity = 1.4;
-        targets.light1Color.setHex(0xbae6fd); // Bright sky blue light
-        targets.light1Intensity = 2.2;
-        targets.light2Color.setHex(0xf1f5f9); // Pearl silver light
-        targets.light2Intensity = 1.8;
-        targets.nebulaColor1.setHex(0xc7d2fe); // Soft lavender haze
-        targets.nebulaColor2.setHex(0xbae6fd); // Soft blue haze
+        targets.clearColor.setHex(0xe2e8f0);
+        targets.nebulaColor1.setHex(0xc7d2fe);
+        targets.nebulaColor2.setHex(0xbae6fd);
+        targets.midStarColor.setHex(0x3b82f6);
+        targets.dustColor.setHex(0x6366f1);
       }
     };
 
-    updateTargets(isDarkMode);
+    updateTargets(document.documentElement.classList.contains("dark"));
 
-    // active transition colors
     const active = {
       clearColor: targets.clearColor.clone(),
-      ambientColor: targets.ambientColor.clone(),
-      ambientIntensity: targets.ambientIntensity,
-      light1Color: targets.light1Color.clone(),
-      light1Intensity: targets.light1Intensity,
-      light2Color: targets.light2Color.clone(),
-      light2Intensity: targets.light2Intensity,
       nebulaColor1: targets.nebulaColor1.clone(),
       nebulaColor2: targets.nebulaColor2.clone(),
+      midStarColor: targets.midStarColor.clone(),
+      dustColor: targets.dustColor.clone(),
     };
 
-    // Lights
-    const ambientLight = new THREE.AmbientLight(active.ambientColor, active.ambientIntensity);
-    scene.add(ambientLight);
-
-    const light1 = new THREE.PointLight(active.light1Color, active.light1Intensity, 60);
-    light1.position.set(12, 10, 6);
-    scene.add(light1);
-
-    const light2 = new THREE.PointLight(active.light2Color, active.light2Intensity, 60);
-    light2.position.set(-12, -10, 6);
-    scene.add(light2);
-
-    // --- THREE STAR LAYERS ---
-    // 1. Foreground Star Layer (Z = -3 to Z = 4, larger, drifts faster)
-    const foreCount = 150;
+    // 1. Foreground Stars (restrained count for crisp depth drift)
+    const foreCount = 120;
     const foreGeometry = new THREE.BufferGeometry();
     const forePositions = new Float32Array(foreCount * 3);
     const foreSpeeds = new Float32Array(foreCount);
 
     for (let i = 0; i < foreCount; i++) {
-      forePositions[i * 3] = (Math.random() - 0.5) * 35;
-      forePositions[i * 3 + 1] = (Math.random() - 0.5) * 20;
-      forePositions[i * 3 + 2] = (Math.random() - 0.5) * 7;
-      foreSpeeds[i] = 0.015 + Math.random() * 0.015;
+      forePositions[i * 3] = (Math.random() - 0.5) * 36;
+      forePositions[i * 3 + 1] = (Math.random() - 0.5) * 22;
+      forePositions[i * 3 + 2] = (Math.random() - 0.5) * 8;
+      foreSpeeds[i] = 0.008 + Math.random() * 0.01;
     }
     foreGeometry.setAttribute("position", new THREE.BufferAttribute(forePositions, 3));
     const foreMaterial = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.18,
+      size: 0.14,
       transparent: true,
       opacity: 0.85,
     });
     const foreStars = new THREE.Points(foreGeometry, foreMaterial);
     scene.add(foreStars);
 
-    // 2. Middle Star Layer (Z = -15 to Z = -3, medium, drifts at moderate speed)
-    const midCount = 800;
+    // 2. Middle Star Layer (GPU group rotation - zero per-frame buffer uploads)
+    const midCount = 650;
     const midGeometry = new THREE.BufferGeometry();
     const midPositions = new Float32Array(midCount * 3);
-    const midSpeeds = new Float32Array(midCount);
-
     for (let i = 0; i < midCount; i++) {
-      midPositions[i * 3] = (Math.random() - 0.5) * 45;
-      midPositions[i * 3 + 1] = (Math.random() - 0.5) * 30;
-      midPositions[i * 3 + 2] = -Math.random() * 12 - 3;
-      midSpeeds[i] = 0.006 + Math.random() * 0.008;
+      midPositions[i * 3] = (Math.random() - 0.5) * 48;
+      midPositions[i * 3 + 1] = (Math.random() - 0.5) * 34;
+      midPositions[i * 3 + 2] = -Math.random() * 14 - 3;
     }
     midGeometry.setAttribute("position", new THREE.BufferAttribute(midPositions, 3));
     const midMaterial = new THREE.PointsMaterial({
-      color: 0x93c5fd,
-      size: 0.08,
+      color: active.midStarColor,
+      size: 0.075,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.72,
     });
     const midStars = new THREE.Points(midGeometry, midMaterial);
     scene.add(midStars);
 
-    // 3. Distant Galaxy Starfield Layer (Z = -35 to Z = -15, tiny, drifts extremely slowly)
-    const distCount = 2500;
+    // 3. Distant Galaxy Starfield Layer (GPU group rotation)
+    const distCount = 1800;
     const distGeometry = new THREE.BufferGeometry();
     const distPositions = new Float32Array(distCount * 3);
-    const distSpeeds = new Float32Array(distCount);
-
     for (let i = 0; i < distCount; i++) {
-      distPositions[i * 3] = (Math.random() - 0.5) * 60;
-      distPositions[i * 3 + 1] = (Math.random() - 0.5) * 40;
-      distPositions[i * 3 + 2] = -Math.random() * 20 - 15;
-      distSpeeds[i] = 0.002 + Math.random() * 0.003;
+      distPositions[i * 3] = (Math.random() - 0.5) * 65;
+      distPositions[i * 3 + 1] = (Math.random() - 0.5) * 45;
+      distPositions[i * 3 + 2] = -Math.random() * 22 - 14;
     }
     distGeometry.setAttribute("position", new THREE.BufferAttribute(distPositions, 3));
     const distMaterial = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 0.035,
+      color: 0xe2e8f0,
+      size: 0.038,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.58,
     });
     const distStars = new THREE.Points(distGeometry, distMaterial);
     scene.add(distStars);
 
-    // --- COSMIC DUST SYSTEM (Slow-drifting organic space dust) ---
-    const dustCount = 200;
+    // 4. Cosmic Dust Halo (GPU group rotation)
+    const dustCount = 160;
     const dustGeometry = new THREE.BufferGeometry();
     const dustPositions = new Float32Array(dustCount * 3);
-    const dustSpeeds = new Float32Array(dustCount);
-
     for (let i = 0; i < dustCount; i++) {
       dustPositions[i * 3] = (Math.random() - 0.5) * 40;
-      dustPositions[i * 3 + 1] = (Math.random() - 0.5) * 25;
-      dustPositions[i * 3 + 2] = -Math.random() * 15;
-      dustSpeeds[i] = 0.003 + Math.random() * 0.005;
+      dustPositions[i * 3 + 1] = (Math.random() - 0.5) * 26;
+      dustPositions[i * 3 + 2] = -Math.random() * 14 - 2;
     }
     dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
     const dustMaterial = new THREE.PointsMaterial({
-      color: 0xa5b4fc,
-      size: 0.12,
+      color: active.dustColor,
+      size: 0.11,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
     });
     const dustParticles = new THREE.Points(dustGeometry, dustMaterial);
     scene.add(dustParticles);
 
-    // --- VOLUMETRIC NEBULA CLOUDS (Opaque-less soft spheres far in distance) ---
+    // 5. Volumetric Nebula Clouds
     const nebulaGroup = new THREE.Group();
     scene.add(nebulaGroup);
-
     const nebulaCount = 4;
     const nebulae: THREE.Mesh[] = [];
-    const nebulaGeom = new THREE.SphereGeometry(6, 16, 16);
-
+    const nebulaGeom = new THREE.SphereGeometry(6, 14, 14);
     const nebulaMaterials = Array.from({ length: nebulaCount }).map((_, i) => {
       return new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? active.nebulaColor1 : active.nebulaColor2,
         transparent: true,
-        opacity: i % 2 === 0 ? 0.08 : 0.05,
+        opacity: i % 2 === 0 ? 0.12 : 0.08,
         depthWrite: false,
       });
     });
@@ -220,155 +155,94 @@ export default function BackgroundScene() {
     for (let i = 0; i < nebulaCount; i++) {
       const mesh = new THREE.Mesh(nebulaGeom, nebulaMaterials[i]);
       mesh.position.set(
-        (Math.random() - 0.5) * 30,
-        (Math.random() - 0.5) * 15,
-        -Math.random() * 15 - 15 // Distant Z depth
+        (Math.random() - 0.5) * 28,
+        (Math.random() - 0.5) * 14,
+        -Math.random() * 14 - 14
       );
-      mesh.scale.set(
-        2.5 + Math.random() * 2.0,
-        1.5 + Math.random() * 1.5,
-        2.0 + Math.random() * 1.5
-      );
+      mesh.scale.set(2.6 + i * 0.4, 1.6 + i * 0.3, 2.0 + i * 0.3);
       mesh.rotation.z = Math.random() * Math.PI;
       nebulaGroup.add(mesh);
       nebulae.push(mesh);
     }
 
-    // Interactive cursor parallax coordinates
     let mouseX = 0;
     let mouseY = 0;
-
     const handleMouseMove = (event: MouseEvent) => {
-      mouseX = (event.clientX / window.innerWidth) - 0.5;
-      mouseY = (event.clientY / window.innerHeight) - 0.5;
+      mouseX = event.clientX / window.innerWidth - 0.5;
+      mouseY = event.clientY / window.innerHeight - 0.5;
     };
-    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
 
-    // Resizing
     const handleResize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
     };
     window.addEventListener("resize", handleResize);
 
-    // Watch prefers-reduced-motion
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let shouldAnimate = !reducedMotionQuery.matches;
-
     const handleReducedMotionChange = (e: MediaQueryListEvent) => {
       shouldAnimate = !e.matches;
     };
     reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
 
-    // Render loop
-    let animationFrameId: number;
+    let animationFrameId = 0;
     const clock = new THREE.Clock();
 
     const render = () => {
-      animationFrameId = requestAnimationFrame(render);
+      if (!document.hidden) {
+        animationFrameId = requestAnimationFrame(render);
+      }
 
-      const time = clock.getElapsedTime();
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const time = clock.elapsedTime;
+      const isDark = document.documentElement.classList.contains("dark");
+      updateTargets(isDark);
 
-      // Smoothly update target color setups on light/dark mode states
-      updateTargets(document.documentElement.classList.contains("dark"));
-
-      // Smoothly lerp color states towards targets (~1.2s switch transition duration)
-      const lerpFactor = 0.05;
+      const lerpFactor = 0.06;
       active.clearColor.lerp(targets.clearColor, lerpFactor);
-      active.ambientColor.lerp(targets.ambientColor, lerpFactor);
-      active.ambientIntensity += (targets.ambientIntensity - active.ambientIntensity) * lerpFactor;
-      active.light1Color.lerp(targets.light1Color, lerpFactor);
-      active.light1Intensity += (targets.light1Intensity - active.light1Intensity) * lerpFactor;
-      active.light2Color.lerp(targets.light2Color, lerpFactor);
-      active.light2Intensity += (targets.light2Intensity - active.light2Intensity) * lerpFactor;
       active.nebulaColor1.lerp(targets.nebulaColor1, lerpFactor);
       active.nebulaColor2.lerp(targets.nebulaColor2, lerpFactor);
+      active.midStarColor.lerp(targets.midStarColor, lerpFactor);
+      active.dustColor.lerp(targets.dustColor, lerpFactor);
 
-      // Apply values to scene
-      renderer.setClearColor(active.clearColor);
-      ambientLight.color.copy(active.ambientColor);
-      ambientLight.intensity = active.ambientIntensity;
-      light1.color.copy(active.light1Color);
-      light1.intensity = active.light1Intensity;
-      light2.color.copy(active.light2Color);
-      light2.intensity = active.light2Intensity;
+      renderer.setClearColor(active.clearColor, 1);
+      midMaterial.color.copy(active.midStarColor);
+      dustMaterial.color.copy(active.dustColor);
+      foreMaterial.opacity = isDark ? 0.88 : 0.45;
+      distMaterial.opacity = isDark ? 0.6 : 0.35;
 
-      // Animate galaxy elements
-      if (shouldAnimate && document.visibilityState === "visible") {
-        // 1. Foreground stars drift
-        const forePositions = foreGeometry.attributes.position.array as Float32Array;
+      if (shouldAnimate) {
+        const foreArr = foreGeometry.attributes.position.array as Float32Array;
         for (let i = 0; i < foreCount; i++) {
-          forePositions[i * 3 + 2] += foreSpeeds[i];
-          if (forePositions[i * 3 + 2] > 7) {
-            forePositions[i * 3 + 2] = -5;
-            forePositions[i * 3] = (Math.random() - 0.5) * 35;
-            forePositions[i * 3 + 1] = (Math.random() - 0.5) * 20;
+          foreArr[i * 3 + 2] += foreSpeeds[i] * (delta * 60);
+          if (foreArr[i * 3 + 2] > 7) {
+            foreArr[i * 3 + 2] = -6;
           }
         }
         foreGeometry.attributes.position.needsUpdate = true;
 
-        // 2. Middle stars drift
-        const midPositions = midGeometry.attributes.position.array as Float32Array;
-        for (let i = 0; i < midCount; i++) {
-          midPositions[i * 3 + 2] += midSpeeds[i];
-          if (midPositions[i * 3 + 2] > -2) {
-            midPositions[i * 3 + 2] = -15;
-            midPositions[i * 3] = (Math.random() - 0.5) * 45;
-            midPositions[i * 3 + 1] = (Math.random() - 0.5) * 30;
-          }
-        }
-        midGeometry.attributes.position.needsUpdate = true;
+        midStars.rotation.y += 0.004 * delta;
+        midStars.rotation.x += 0.002 * delta;
+        distStars.rotation.y -= 0.0025 * delta;
+        dustParticles.rotation.z += 0.006 * delta;
 
-        // 3. Distant stars drift
-        const distPositions = distGeometry.attributes.position.array as Float32Array;
-        for (let i = 0; i < distCount; i++) {
-          distPositions[i * 3 + 2] += distSpeeds[i];
-          if (distPositions[i * 3 + 2] > -10) {
-            distPositions[i * 3 + 2] = -35;
-            distPositions[i * 3] = (Math.random() - 0.5) * 60;
-            distPositions[i * 3 + 1] = (Math.random() - 0.5) * 40;
-          }
-        }
-        distGeometry.attributes.position.needsUpdate = true;
-
-        // 4. Cosmic dust drift
-        const dustPos = dustGeometry.attributes.position.array as Float32Array;
-        for (let i = 0; i < dustCount; i++) {
-          dustPos[i * 3 + 2] += dustSpeeds[i];
-          if (dustPos[i * 3 + 2] > 2) {
-            dustPos[i * 3 + 2] = -15;
-            dustPos[i * 3] = (Math.random() - 0.5) * 40;
-            dustPos[i * 3 + 1] = (Math.random() - 0.5) * 25;
-          }
-        }
-        dustGeometry.attributes.position.needsUpdate = true;
-
-        // 5. Nebula rotations and breathing
         nebulae.forEach((neb, index) => {
-          neb.rotation.z += 0.0003 * (index + 1);
-          const scaleVal = 1 + Math.sin(time * 0.2 + index) * 0.05;
-          neb.scale.set(
-            (2.5 + index * 0.5) * scaleVal,
-            (1.5 + index * 0.3) * scaleVal,
-            (2.0 + index * 0.4) * scaleVal
-          );
-
-          // Update colors
+          neb.rotation.z += 0.015 * delta * (index + 1);
           const mat = neb.material as THREE.MeshBasicMaterial;
           mat.color.copy(index % 2 === 0 ? active.nebulaColor1 : active.nebulaColor2);
         });
 
-        // Slow camera breathing rotation
-        scene.rotation.y = Math.sin(time * 0.08) * 0.02;
-        scene.rotation.x = Math.cos(time * 0.05) * 0.015;
+        scene.rotation.y = Math.sin(time * 0.07) * 0.018;
+        scene.rotation.x = Math.cos(time * 0.05) * 0.012;
       }
 
-      // Smooth camera lerp parallax based on cursor coordinates
-      camera.position.x += (mouseX * 2.5 - camera.position.x) * 0.04;
-      camera.position.y += (-mouseY * 2.5 - camera.position.y) * 0.04;
+      camera.position.x += (mouseX * 1.8 - camera.position.x) * 0.035;
+      camera.position.y += (-mouseY * 1.8 - camera.position.y) * 0.035;
       camera.lookAt(scene.position);
 
       renderer.render(scene, camera);
@@ -376,18 +250,16 @@ export default function BackgroundScene() {
 
     render();
 
-    // Visibility handlers to save resources when tab is hidden
     const handleVisibilityChange = () => {
       if (document.hidden) {
         cancelAnimationFrame(animationFrameId);
       } else {
-        clock.getDelta(); // Reset clock delta
+        clock.getDelta();
         render();
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    // Clean up
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("resize", handleResize);
@@ -395,7 +267,6 @@ export default function BackgroundScene() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       cancelAnimationFrame(animationFrameId);
 
-      // Dispose Three.js objects
       foreGeometry.dispose();
       foreMaterial.dispose();
       midGeometry.dispose();
@@ -408,13 +279,25 @@ export default function BackgroundScene() {
       nebulaMaterials.forEach((m) => m.dispose());
       renderer.dispose();
     };
-  }, [isDarkMode]);
+  }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="fixed inset-0 z-0 pointer-events-none w-full h-full block bg-transparent"
-      style={{ backfaceVisibility: "hidden" }}
-    />
+    <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none" aria-hidden="true">
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full block"
+        style={{ backfaceVisibility: "hidden" }}
+      />
+      {/* Soft cosmic ambient lighting overlay (GPU-composited, static gradients) */}
+      <div
+        className="absolute inset-0 opacity-90 dark:opacity-100 transition-opacity duration-500"
+        style={{
+          background:
+            "radial-gradient(62% 48% at 18% 12%, rgba(59, 130, 246, 0.14) 0%, transparent 70%), " +
+            "radial-gradient(54% 46% at 84% 22%, rgba(124, 58, 237, 0.14) 0%, transparent 70%), " +
+            "radial-gradient(58% 44% at 50% 94%, rgba(30, 64, 175, 0.16) 0%, transparent 72%)",
+        }}
+      />
+    </div>
   );
 }

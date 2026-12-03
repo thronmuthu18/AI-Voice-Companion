@@ -102,6 +102,51 @@ export class MessageController {
       });
     }
   }
+
+  async updateFeedback(req: Request, res: Response): Promise<Response> {
+    try {
+      const userId = (req as any).user?.userId;
+      const { messageId } = req.params;
+      const { feedback } = req.body;
+
+      if (feedback !== "up" && feedback !== "down" && feedback !== null) {
+        return res.status(400).json({
+          success: false,
+          message: "feedback must be 'up', 'down', or null",
+        });
+      }
+
+      const updated = await messageService.updateFeedback(messageId, userId, feedback);
+      return res.status(200).json({
+        success: true,
+        data: updated,
+      });
+    } catch (error: any) {
+      const status = error.statusCode || 500;
+      return res.status(status).json({
+        success: false,
+        message: status === 500 ? "An error occurred." : error.message,
+      });
+    }
+  }
+
+  async deleteMessage(req: Request, res: Response): Promise<Response> {
+    try {
+      const userId = (req as any).user?.userId;
+      const { messageId } = req.params;
+      await messageService.deleteMessage(messageId, userId);
+      return res.status(200).json({
+        success: true,
+        message: "Message deleted.",
+      });
+    } catch (error: any) {
+      const status = error.statusCode || 500;
+      return res.status(status).json({
+        success: false,
+        message: status === 500 ? "An error occurred." : error.message,
+      });
+    }
+  }
 }
 
 export const messageController =

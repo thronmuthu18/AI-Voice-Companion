@@ -44,17 +44,43 @@ export interface Chat {
 export interface Attachment {
   name: string;
   mimeType: string;
-  url: string; // Base64 data URL
+  url: string;
   size: number;
   extractedText?: string;
+}
+
+export type WebSearchMode = "auto" | "on" | "off";
+
+export interface SourceCitation {
+  title: string;
+  url: string;
+  domain: string;
+  snippet?: string;
+  publishedDate?: string;
+}
+
+export interface WebSearchMetadata {
+  used: boolean;
+  mode?: WebSearchMode;
+  query?: string;
+  provider?: string;
+  status: "success" | "unavailable" | "no_results" | "error" | "disabled";
+  errorCode?: string;
+  error?: string;
+  resultCount?: number;
 }
 
 export interface Message {
   _id: string;
   chatId: string;
   role: "user" | "assistant";
+  sender?: "user" | "assistant" | "system";
   content: string;
   attachments?: Attachment[];
+  sources?: SourceCitation[];
+  webSearch?: WebSearchMetadata;
+  feedback?: "up" | "down" | null;
+  isError?: boolean;
   createdAt: string;
   updatedAt: string;
 }

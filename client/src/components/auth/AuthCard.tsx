@@ -35,7 +35,7 @@ export default function AuthCard({
           M
         </div>
 
-        <h1 className="text-3xl font-extrabold text-slate-850 dark:text-white tracking-tight">
+        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
           {title}
         </h1>
 

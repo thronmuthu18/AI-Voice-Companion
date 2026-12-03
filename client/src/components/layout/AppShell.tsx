@@ -17,24 +17,34 @@ export default function AppShell({
   noScroll = false,
 }: AppShellProps) {
   return (
-    <div className="relative flex h-screen bg-transparent text-slate-800 dark:text-white overflow-hidden">
+    <div className="relative flex h-[100dvh] w-full bg-transparent text-slate-900 dark:text-slate-100 overflow-hidden">
+      {/* Layer A — Galaxy Background */}
       <BackgroundScene />
-      
-      {/* Desktop Sidebar */}
-      <div className="hidden lg:block z-10">
-        <Sidebar />
-      </div>
 
-      {/* Mobile Sidebar */}
-      <MobileSidebar />
+      {/* Desktop Layered Shell: Layer B (Glass Navigation) + Layer C (Glass Workspace) */}
+      <div className="relative z-10 flex flex-1 h-full w-full overflow-hidden lg:p-3 lg:gap-3">
+        {/* Layer B — Desktop Translucent Glass Navigation */}
+        <div className="hidden lg:flex shrink-0 h-full">
+          <Sidebar />
+        </div>
 
-      {/* Main Area */}
-      <div className="flex flex-1 flex-col overflow-hidden z-10">
-        <Header />
+        {/* Mobile Drawer Navigation */}
+        <MobileSidebar />
 
-        <MainContent noPadding={noPadding} noScroll={noScroll}>
-          {children}
-        </MainContent>
+        {/* Layer C — Main Glass Workspace */}
+        <div
+          className="
+            flex flex-1 flex-col min-w-0 h-full overflow-hidden
+            lg:rounded-3xl
+            galaxy-glass
+          "
+        >
+          <Header />
+
+          <MainContent noPadding={noPadding} noScroll={noScroll}>
+            {children}
+          </MainContent>
+        </div>
       </div>
     </div>
   );

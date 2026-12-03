@@ -1,6 +1,5 @@
-import { motion } from "framer-motion";
 import {
-  Bot,
+  Sparkles,
   Plus,
   MessageSquare,
   Pin,
@@ -9,15 +8,26 @@ import {
   User,
   Trash2,
   CreditCard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useChatStore } from "../../stores/chat.store";
 import { useMessageStore } from "../../stores/message.store";
+import { useAuthStore } from "../../stores/auth.store";
 import SidebarItem from "./SidebarItem";
 import type { Chat } from "../../types/api.types";
 
-export default function Sidebar() {
+interface SidebarProps {
+  onNavigate?: () => void;
+  forceExpanded?: boolean;
+}
+
+export default function Sidebar({ onNavigate, forceExpanded = false }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -27,28 +37,53 @@ export default function Sidebar() {
     fetchChats,
     createChat,
     selectChat,
+    renameChat,
     pinChat,
     archiveChat,
     deleteChat,
     searchQuery,
   } = useChatStore();
 
+  const [collapsed, setCollapsed] = useState(() => {
+    if (forceExpanded) return false;
+    return localStorage.getItem("champai_sidebar_collapsed") === "true";
+  });
+
+  const [editingChatId, setEditingChatId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+
+  const isCollapsed = forceExpanded ? false : collapsed;
+
+  const toggleCollapse = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    localStorage.setItem("champai_sidebar_collapsed", String(next));
+  };
+
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isPinnedRoute = location.pathname === "/pinned";
   const isArchivedRoute = location.pathname === "/archived";
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     fetchChats(isArchivedRoute).catch((err) =>
       console.error("Error loading sidebar chats:", err)
     );
-  }, [fetchChats, isArchivedRoute]);
+  }, [fetchChats, isArchivedRoute, isAuthenticated]);
 
   const handleNewChat = async () => {
+    if (!isAuthenticated) {
+      navigate("/login");
+      onNavigate?.();
+      return;
+    }
     try {
       await createChat("New Chat");
       useMessageStore.getState().clearMessages();
       if (location.pathname !== "/chat") {
         navigate("/chat");
       }
+      onNavigate?.();
     } catch (err) {
       console.error("Error creating chat:", err);
     }
@@ -59,6 +94,30 @@ export default function Sidebar() {
     if (location.pathname !== "/chat") {
       navigate("/chat");
     }
+    onNavigate?.();
+  };
+
+  const startRename = (chat: Chat, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingChatId(chat._id);
+    setEditingTitle(chat.title);
+  };
+
+  const saveRename = async (chatId: string, e?: React.MouseEvent | React.FormEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
+    const trimmed = editingTitle.trim();
+    if (trimmed) {
+      await renameChat(chatId, trimmed).catch((err) =>
+        console.error("Error renaming chat:", err)
+      );
+    }
+    setEditingChatId(null);
+  };
+
+  const cancelRename = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingChatId(null);
   };
 
   const displayChats = (isPinnedRoute ? chats.filter((c) => c.isPinned) : chats).filter(
@@ -68,203 +127,239 @@ export default function Sidebar() {
   const pinnedCount = chats.filter((c) => c.isPinned).length;
 
   return (
-    <motion.aside
-      initial={{ x: -20, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: 0.35 }}
-      className="
-        w-80
-        h-screen
-        p-4
-        flex
-        flex-col
-        space-y-4
-        bg-transparent
-        overflow-hidden
-      "
+    <aside
+      aria-label="Workspace navigation"
+      className={`
+        ${isCollapsed ? "w-20" : "w-72"}
+        h-full flex flex-col gap-3 p-3
+        galaxy-glass rounded-none lg:rounded-3xl
+        transition-[width] duration-300 ease-out
+        overflow-hidden select-none
+      `}
     >
-      {/* 1. Logo Block (Independent Floating Glass Card) */}
-      <div className="p-4 rounded-2xl border border-slate-200/40 dark:border-slate-800/50 bg-white/20 dark:bg-slate-950/30 backdrop-blur-md shadow-md flex items-center gap-3">
-        <div className="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-          <Bot size={20} color="white" />
-        </div>
-        <div>
-          <h1 className="text-md font-bold text-slate-800 dark:text-white leading-tight">Champ.ai</h1>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">AI Operating System</p>
-        </div>
-      </div>
-
-      {/* 2. New Chat Button (Standalone floating CTA control with scale transition) */}
-      <div>
+      {/* Brand + Collapse Toggle */}
+      <div className={`flex items-center ${isCollapsed ? "justify-center flex-col gap-2" : "justify-between"} px-1.5 pt-1`}>
         <button
-          onClick={handleNewChat}
-          className="
-            w-full
-            rounded-2xl
-            bg-blue-600/90
-            hover:bg-blue-600
-            active:scale-95
-            transition-all
-            duration-200
-            text-white
-            py-3
-            flex
-            items-center
-            justify-center
-            gap-2
-            font-medium
-            shadow-lg
-            shadow-blue-500/20
-            backdrop-blur-md
-            border
-            border-blue-400/30
-          "
+          type="button"
+          onClick={() => {
+            navigate("/chat");
+            onNavigate?.();
+          }}
+          className="flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
+          title="Champ.ai Workspace"
         >
-          <Plus size={18} />
-          New Chat
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 border border-white/20">
+            <Sparkles size={18} className="text-white" />
+          </div>
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+                Champ.ai
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Cosmic Workspace
+              </p>
+            </div>
+          )}
         </button>
+
+        {!forceExpanded && (
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            aria-label={isCollapsed ? "Expand navigation" : "Collapse navigation"}
+            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
+          >
+            {isCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+        )}
       </div>
 
-      {/* 3. Navigation Folders (Floating Glass bento panel) */}
-      <nav className="p-2 rounded-2xl border border-slate-200/40 dark:border-slate-800/50 bg-white/20 dark:bg-slate-950/30 backdrop-blur-md shadow-sm space-y-1">
-        <SidebarItem to="/chat" icon={MessageSquare} label="Chats" />
-        <SidebarItem to="/pinned" icon={Pin} label="Pinned" badge={pinnedCount} />
-        <SidebarItem to="/archived" icon={Archive} label="Archived" />
-        <SidebarItem to="/pricing" icon={CreditCard} label="Subscription" />
+      {/* New Chat Primary Action */}
+      <button
+        type="button"
+        onClick={handleNewChat}
+        aria-label="New Chat"
+        title="New Chat"
+        className={`
+          w-full rounded-2xl
+          bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600
+          hover:from-blue-500 hover:via-indigo-500 hover:to-violet-500
+          active:scale-[0.98]
+          transition-all duration-200
+          text-white font-semibold text-sm
+          ${isCollapsed ? "py-2.5 px-0" : "py-2.5 px-4"}
+          flex items-center justify-center gap-2
+          shadow-lg shadow-indigo-500/25
+          border border-white/20
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
+        `}
+      >
+        <Plus size={18} />
+        {!isCollapsed && <span>New Chat</span>}
+      </button>
+
+      {/* Primary Workspace Routes */}
+      <nav aria-label="Primary navigation" className="space-y-1">
+        <SidebarItem to="/chat" icon={MessageSquare} label="Chat History" collapsed={isCollapsed} onClick={onNavigate} />
+        <SidebarItem to="/pinned" icon={Pin} label="Pinned" badge={pinnedCount} collapsed={isCollapsed} onClick={onNavigate} />
+        <SidebarItem to="/archived" icon={Archive} label="Archived" collapsed={isCollapsed} onClick={onNavigate} />
+        <SidebarItem to="/pricing" icon={CreditCard} label="Subscription" collapsed={isCollapsed} onClick={onNavigate} />
       </nav>
 
-      {/* 4. Recent Chats Area (Independent Floating scroll view where every chat is an object) */}
-      <div className="flex-1 overflow-y-auto pr-1 space-y-3 min-h-0">
-        <p className="text-[10px] uppercase text-slate-500 dark:text-slate-400 pl-2 font-bold tracking-widest">
-          {isPinnedRoute ? "Pinned Chats" : isArchivedRoute ? "Archived Chats" : "Recent Conversations"}
-        </p>
+      {/* Conversation History List (expanded mode) */}
+      {!isCollapsed ? (
+        <div className="flex-1 overflow-y-auto pr-1 space-y-2 min-h-0 pt-1 border-t border-slate-200/40 dark:border-white/10">
+          <p className="text-[10px] uppercase text-slate-500 dark:text-slate-400 px-2 pt-1 font-bold tracking-widest">
+            {isPinnedRoute ? "Pinned Conversations" : isArchivedRoute ? "Archived Conversations" : "Conversations"}
+          </p>
 
-        <div className="space-y-2 pb-2">
-          {displayChats.length === 0 ? (
-            <div className="text-xs text-slate-500 dark:text-slate-450 p-4 text-center rounded-2xl border border-slate-250/20 dark:border-slate-800/20 bg-white/5 dark:bg-slate-950/5">
-              {searchQuery ? "No matching chats found" : "No chats in this folder"}
-            </div>
-          ) : (
-            displayChats.map((chat) => {
-              const isActive = currentChat?._id === chat._id;
-              return (
-                <div
-                  key={chat._id}
-                  className={`
-                    group 
-                    relative 
-                    flex 
-                    items-center 
-                    w-full 
-                    rounded-2xl 
-                    border 
-                    transition-all 
-                    duration-200 
-                    shadow-sm
-                    ${
-                      isActive
-                        ? "border-blue-500/80 bg-blue-600/10 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
-                        : "border-slate-200/40 dark:border-slate-800/40 bg-white/20 dark:bg-slate-950/20 text-slate-700 dark:text-slate-400 hover:border-slate-350 dark:hover:border-slate-700 hover:bg-white/40 dark:hover:bg-slate-900/30"
-                    }
-                  `}
-                >
-                  <button
-                    onClick={() => handleSelectChat(chat)}
-                    className="
-                      flex-1
-                      text-left
-                      px-4
-                      py-3
-                      pr-20
-                      text-sm
-                      truncate
-                      transition-colors
-                      font-medium
-                    "
-                  >
-                    {chat.title}
-                  </button>
+          <div className="space-y-1.5 pb-2">
+            {displayChats.length === 0 ? (
+              <div className="text-xs text-slate-500 dark:text-slate-400 p-4 text-center rounded-2xl border border-slate-200/30 dark:border-white/5 bg-white/15 dark:bg-white/[0.03]">
+                {searchQuery ? "No matching conversations" : "No conversations yet"}
+              </div>
+            ) : (
+              displayChats.map((chat) => {
+                const isActive = currentChat?._id === chat._id;
+                const isEditing = editingChatId === chat._id;
 
-                  {/* Actions (visible on hover over the chat item) */}
+                return (
                   <div
-                    className="
-                      absolute
-                      right-2
-                      opacity-0
-                      group-hover:opacity-100
-                      flex
-                      items-center
-                      gap-0.5
-                      transition-opacity
-                      duration-150
-                      bg-white/90
-                      dark:bg-slate-900/90
-                      backdrop-blur-sm
-                      px-1
-                      py-0.5
-                      rounded-lg
-                      border
-                      border-slate-200
-                      dark:border-slate-800
-                      shadow-md
-                    "
+                    key={chat._id}
+                    className={`
+                      group relative flex items-center w-full rounded-xl border transition-all duration-200
+                      ${
+                        isActive
+                          ? "border-blue-400/50 bg-blue-500/15 dark:bg-indigo-500/20 text-blue-700 dark:text-white shadow-sm"
+                          : "border-transparent bg-transparent text-slate-700 dark:text-slate-300 hover:bg-white/40 dark:hover:bg-white/[0.06] hover:border-white/20 dark:hover:border-white/10"
+                      }
+                    `}
                   >
-                    {/* Pin button */}
-                    {!chat.isArchived && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          pinChat(chat._id);
-                        }}
-                        className={`p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition ${
-                          chat.isPinned ? "text-blue-500" : "text-slate-400 hover:text-slate-650 dark:hover:text-white"
-                        }`}
-                        title={chat.isPinned ? "Unpin Chat" : "Pin Chat"}
+                    {isEditing ? (
+                      <form
+                        onSubmit={(e) => saveRename(chat._id, e)}
+                        className="flex items-center gap-1 w-full px-2 py-1.5"
                       >
-                        <Pin size={12} className={chat.isPinned ? "fill-blue-500" : ""} />
-                      </button>
+                        <input
+                          type="text"
+                          value={editingTitle}
+                          onChange={(e) => setEditingTitle(e.target.value)}
+                          autoFocus
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex-1 min-w-0 bg-white/60 dark:bg-slate-900/80 text-xs text-slate-900 dark:text-white px-2 py-1 rounded-lg border border-blue-400/50 outline-none"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Save title"
+                          className="p-1 text-emerald-500 hover:text-emerald-400"
+                        >
+                          <Check size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelRename}
+                          aria-label="Cancel rename"
+                          className="p-1 text-slate-400 hover:text-slate-200"
+                        >
+                          <X size={13} />
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectChat(chat)}
+                          className="flex-1 text-left px-3 py-2.5 pr-20 text-xs sm:text-sm truncate font-medium focus-visible:outline-none"
+                          title={chat.title}
+                        >
+                          {chat.title}
+                        </button>
+
+                        {/* Hover Actions */}
+                        <div
+                          className="
+                            absolute right-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100
+                            flex items-center gap-0.5 transition-opacity duration-150
+                            bg-white/90 dark:bg-slate-900/95 backdrop-blur-md
+                            px-1 py-0.5 rounded-lg border border-slate-200/70 dark:border-white/10 shadow-md
+                          "
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => startRename(chat, e)}
+                            className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-white transition"
+                            title="Rename"
+                            aria-label="Rename conversation"
+                          >
+                            <Pencil size={12} />
+                          </button>
+
+                          {!chat.isArchived && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                pinChat(chat._id);
+                              }}
+                              className={`p-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 transition ${
+                                chat.isPinned
+                                  ? "text-blue-500"
+                                  : "text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                              }`}
+                              title={chat.isPinned ? "Unpin" : "Pin"}
+                              aria-label={chat.isPinned ? "Unpin conversation" : "Pin conversation"}
+                            >
+                              <Pin size={12} className={chat.isPinned ? "fill-blue-500" : ""} />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              archiveChat(chat._id);
+                            }}
+                            className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-white transition"
+                            title={chat.isArchived ? "Unarchive" : "Archive"}
+                            aria-label={chat.isArchived ? "Unarchive conversation" : "Archive conversation"}
+                          >
+                            <Archive size={12} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirm("Delete this conversation permanently?")) {
+                                deleteChat(chat._id);
+                              }
+                            }}
+                            className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-red-500 transition"
+                            title="Delete Permanently"
+                            aria-label="Delete conversation"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </>
                     )}
-
-                    {/* Archive button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        archiveChat(chat._id);
-                      }}
-                      className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-650 dark:hover:text-white transition"
-                      title={chat.isArchived ? "Unarchive" : "Archive"}
-                    >
-                      <Archive size={12} />
-                    </button>
-
-                    {/* Delete button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (confirm("Delete this conversation permanent?")) {
-                          deleteChat(chat._id);
-                        }
-                      }}
-                      className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-red-500 transition"
-                      title="Delete Permanently"
-                    >
-                      <Trash2 size={12} />
-                    </button>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex-1" />
+      )}
 
-      {/* 5. Sidebar Footer Controls (Floating Bento panel at the bottom) */}
-      <div className="mt-auto pt-2">
-        <div className="rounded-2xl border border-slate-200/40 dark:border-slate-800/50 bg-white/20 dark:bg-slate-950/30 backdrop-blur-md p-1.5 shadow-sm space-y-1">
-          <SidebarItem to="/settings" icon={Settings} label="Settings" />
-          <SidebarItem to="/profile" icon={User} label="Profile" />
-        </div>
+      {/* Footer Account Navigation */}
+      <div className="mt-auto pt-2 border-t border-slate-200/40 dark:border-white/10 space-y-1">
+        <SidebarItem to="/settings" icon={Settings} label="Settings" collapsed={isCollapsed} onClick={onNavigate} />
+        <SidebarItem to="/profile" icon={User} label="Profile" collapsed={isCollapsed} onClick={onNavigate} />
       </div>
-    </motion.aside>
+    </aside>
   );
 }

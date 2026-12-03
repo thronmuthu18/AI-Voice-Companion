@@ -1,4 +1,4 @@
-import { Bell, Search, Settings, Sun, Moon } from "lucide-react";
+import { Search, Settings, Sun, Moon, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useChatStore } from "../../stores/chat.store";
@@ -29,165 +29,141 @@ export default function Header() {
     localStorage.setItem("champai_theme", nextTheme);
   };
 
-  // Set titles based on the active path/selection
-  let title = "Welcome 👋";
-  let subtitle = "Champ.ai Operating System";
+  let title = "New Conversation";
+  let subtitle = "Champ.ai";
 
   if (location.pathname === "/settings") {
     title = "Settings";
-    subtitle = "Configure your AI operating system";
+    subtitle = "Appearance, voice, and account preferences";
   } else if (location.pathname === "/profile") {
     title = "Profile";
-    subtitle = "Manage your user profile details";
-  } else if (currentChat && (location.pathname === "/chat" || location.pathname === "/pinned" || location.pathname === "/archived")) {
+    subtitle = "Account details and session";
+  } else if (location.pathname === "/pricing") {
+    title = "Subscription";
+    subtitle = "Plan limits and usage overview";
+  } else if (
+    currentChat &&
+    (location.pathname === "/chat" ||
+      location.pathname === "/pinned" ||
+      location.pathname === "/archived")
+  ) {
     title = currentChat.title;
-    subtitle = chatSubtitle(currentChat);
+    subtitle = currentChat.isPinned
+      ? "Pinned Conversation"
+      : currentChat.isArchived
+      ? "Archived Conversation"
+      : "Active Conversation";
   }
 
-  function chatSubtitle(chat: any) {
-    if (chat.isPinned) return "Pinned AI Conversation";
-    if (chat.isArchived) return "Archived AI Conversation";
-    return "AI Conversation";
-  }
-
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : "M";
+  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : "U";
 
   return (
     <header
       className="
-        h-16
-        border-b
-        border-slate-200/50
-        dark:border-slate-800/60
-        bg-white/40
-        dark:bg-slate-950/40
-        backdrop-blur-xl
-        px-6
-        flex
-        items-center
-        justify-between
+        h-16 shrink-0
+        border-b border-slate-200/50 dark:border-white/10
+        bg-white/30 dark:bg-slate-950/25
+        backdrop-blur-md
+        pl-16 pr-4 lg:px-6
+        flex items-center justify-between gap-3
         z-30
       "
     >
-      {/* Left */}
-      <div className="flex-1 min-w-0 pr-4">
-        <h1 className="text-xl font-bold text-slate-800 dark:text-white truncate max-w-[280px] md:max-w-md">
+      {/* Left: Title & Status */}
+      <div className="flex-1 min-w-0">
+        <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
           {title}
-        </h1>
-
-        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+        </h2>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
           {subtitle}
         </p>
       </div>
 
-      {/* Center - Search */}
-      <div className="hidden md:flex items-center w-[360px] mx-4">
+      {/* Center: Conversation Search */}
+      <div className="hidden md:flex items-center w-64 lg:w-80">
         <div
           className="
-            flex
-            items-center
-            gap-3
-            w-full
+            flex items-center gap-2.5 w-full
             rounded-xl
-            bg-slate-100/80
-            dark:bg-slate-900
-            border
-            border-slate-300/60
-            dark:border-slate-800
-            px-4
-            py-1.5
+            bg-white/45 dark:bg-white/[0.06]
+            border border-slate-300/60 dark:border-white/10
+            focus-within:border-blue-400/60 focus-within:ring-2 focus-within:ring-blue-500/20
+            px-3 py-1.5 transition
           "
         >
-          <Search size={16} className="text-slate-400 dark:text-slate-500" />
-
+          <Search size={15} className="text-slate-400 dark:text-slate-400 shrink-0" />
           <input
             type="text"
-            placeholder="Search chats..."
+            aria-label="Filter conversations"
+            placeholder="Search conversations..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="
-              w-full
-              bg-transparent
-              outline-none
-              text-sm
-              text-slate-800
-              dark:text-white
-              placeholder:text-slate-400
-              dark:placeholder:text-slate-500
+              w-full bg-transparent outline-none text-xs sm:text-sm
+              text-slate-800 dark:text-white
+              placeholder:text-slate-400 dark:placeholder:text-slate-500
             "
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Right */}
-      <div className="flex items-center gap-3">
-        {/* Theme Toggle Button */}
+      {/* Right: Functional Quick Controls */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button
+          type="button"
           onClick={toggleTheme}
-          className="
-            p-2
-            rounded-xl
-            hover:bg-slate-100
-            dark:hover:bg-slate-800
-            transition
-            text-slate-500
-            dark:text-slate-300
-            hover:text-slate-800
-            dark:hover:text-white
-          "
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
           title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          className="
+            p-2 rounded-xl
+            text-slate-600 dark:text-slate-300
+            hover:bg-white/50 dark:hover:bg-white/10
+            hover:text-slate-900 dark:hover:text-white
+            transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
+          "
         >
           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
         <button
-          className="
-            p-2
-            rounded-xl
-            hover:bg-slate-100
-            dark:hover:bg-slate-800
-            transition
-            text-slate-500
-            dark:text-slate-300
-            hover:text-slate-800
-            dark:hover:text-white
-          "
-        >
-          <Bell size={18} />
-        </button>
-
-        <button
+          type="button"
           onClick={() => navigate("/settings")}
+          aria-label="Open settings"
+          title="Settings"
           className="
-            p-2
-            rounded-xl
-            hover:bg-slate-100
-            dark:hover:bg-slate-800
-            transition
-            text-slate-500
-            dark:text-slate-300
-            hover:text-slate-800
-            dark:hover:text-white
+            p-2 rounded-xl
+            text-slate-600 dark:text-slate-300
+            hover:bg-white/50 dark:hover:bg-white/10
+            hover:text-slate-900 dark:hover:text-white
+            transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
           "
         >
           <Settings size={18} />
         </button>
 
         <button
+          type="button"
           onClick={() => navigate("/profile")}
+          aria-label="Open profile"
+          title={user?.name || "Profile"}
           className="
-            h-9
-            w-9
-            rounded-full
-            bg-blue-600
-            flex
-            items-center
-            justify-center
-            text-white
-            font-bold
-            hover:bg-blue-500
-            transition
-            text-sm
+            h-9 w-9 rounded-full
+            bg-gradient-to-br from-blue-600 to-indigo-600
+            hover:from-blue-500 hover:to-indigo-500
+            flex items-center justify-center
+            text-white font-bold text-sm
+            shadow-md shadow-blue-600/20 border border-white/20
+            transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
           "
         >
           {userInitial}

@@ -6,7 +6,8 @@ export class PromptBuilder {
     detectedLang: "English" | "Tamil" | "Tanglish" | "Mixed",
     rollingSummary: string,
     contextInfo: string,
-    session: SessionMetadata
+    session: SessionMetadata,
+    webSearchSection = ""
   ): { systemPrompt: string; finalUserMessage: string } {
     
     // System instruction including adaptive reply instructions
@@ -26,16 +27,21 @@ export class PromptBuilder {
       "   - English input -> respond in natural English.\n" +
       "   - Tamil input -> respond in natural spoken Tamil.\n" +
       "   - Tanglish input (Tamil in English script) -> respond in natural conversational Tanglish (e.g., 'React component epdi create pannurathunnu check pannalam bro').\n" +
-      "   - Mixed input -> respond in a natural mix of Tamil and English script matching the user's style.";
+      "   - Mixed input -> respond in a natural mix of Tamil and English script matching the user's style.\n" +
+      "4. Web Search & Citations:\n" +
+      "   - When [Live Web Search Results] are provided, ground factual claims in those results and cite sources inline as [1], [2], etc.\n" +
+      "   - Never fabricate URLs or pretend live search succeeded when search results are unavailable.";
 
     const contextSection = contextInfo ? `\n[Active Reference Context]:\n${contextInfo}` : "";
     const summarySection = rollingSummary ? `\n[Rolling Conversation Summary]:\n${rollingSummary}` : "";
+    const searchBlock = webSearchSection ? `\n${webSearchSection}` : "";
     
     const finalUserMessage =
       `[Current State - Turns: User=${session.userTurnCount}, Assistant=${session.assistantTurnCount}]\n` +
       `[Target Response Language]: ${detectedLang}\n` +
       `${summarySection}\n` +
-      `${contextSection}\n\n` +
+      `${contextSection}\n` +
+      `${searchBlock}\n\n` +
       `[User Message]: ${latestMessage}`;
 
     return {

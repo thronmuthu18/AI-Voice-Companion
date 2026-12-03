@@ -1,5 +1,6 @@
 import { Tool, ToolContext } from "./tool.interface";
 import { aiService } from "../ai.service";
+import { webSearchService } from "../webSearch.service";
 
 // Chat Tool
 export class ChatTool implements Tool {
@@ -266,13 +267,13 @@ export class WebSearchTool implements Tool {
   description = "Search the live web for real-time information.";
   capabilities = ["web_search", "search_request"];
   inputSchema = { type: "string" };
-  outputSchema = { type: "string" };
+  outputSchema = { type: "object" };
   priority = 17;
-  availability = false;
+  availability = true;
   requiredFiles = [];
-  streamingSupport = false;
-  async execute(): Promise<any> {
-    throw new Error("Web Search Tool is currently in development (architecture only).");
+  streamingSupport = true;
+  async execute(input: string): Promise<any> {
+    return await webSearchService.search(input, "on");
   }
 }
 

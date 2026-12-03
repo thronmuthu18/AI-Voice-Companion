@@ -1,5 +1,5 @@
 import Chat from "../models/Chat.model";
-import Message from "../models/Message.model";
+import Message, { ISourceCitation, IWebSearchMetadata } from "../models/Message.model";
 import mongoose from "mongoose";
 import { extractTextFromFile } from "../utils/documentParser";
 import path from "path";
@@ -10,7 +10,11 @@ export class MessageService {
     chatId: string,
     role: "user" | "assistant",
     content: string,
-    attachments?: any[]
+    attachments?: any[],
+    extra?: {
+      sources?: ISourceCitation[];
+      webSearch?: IWebSearchMetadata;
+    }
   ) {
     if (!mongoose.Types.ObjectId.isValid(chatId)) {
       throw new Error("Invalid chat id");
@@ -70,6 +74,8 @@ export class MessageService {
       sender: role,
       content,
       attachments: processedAttachments,
+      ...(extra?.sources && extra.sources.length > 0 ? { sources: extra.sources } : {}),
+      ...(extra?.webSearch ? { webSearch: extra.webSearch } : {}),
     });
 
     // Update Chat
@@ -78,6 +84,42 @@ export class MessageService {
     });
 
     return message;
+  }
+
+  async updateFeedback(
+    messageId: string,
+    userId: string,
+    feedback: "up" | "down" | null
+  ) {
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      throw Object.assign(new Error("Invalid message ID."), { statusCode: 400 });
+    }
+    const message = await Message.findById(messageId);
+    if (!message) {
+      throw Object.assign(new Error("Message not found."), { statusCode: 404 });
+    }
+    const chat = await Chat.findById(message.chatId);
+    if (!chat || String(chat.userId) !== String(userId)) {
+      throw Object.assign(new Error("Forbidden."), { statusCode: 403 });
+    }
+    message.feedback = feedback;
+    await message.save();
+    return message;
+  }
+
+  async deleteMessage(messageId: string, userId: string) {
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      throw Object.assign(new Error("Invalid message ID."), { statusCode: 400 });
+    }
+    const message = await Message.findById(messageId);
+    if (!message) {
+      throw Object.assign(new Error("Message not found."), { statusCode: 404 });
+    }
+    const chat = await Chat.findById(message.chatId);
+    if (!chat || String(chat.userId) !== String(userId)) {
+      throw Object.assign(new Error("Forbidden."), { statusCode: 403 });
+    }
+    await Message.findByIdAndDelete(messageId);
   }
 
   async getMessages(chatId: string) {

@@ -116,7 +116,7 @@ export class AIController {
     let reservedFeature: "textChat" | "imageGenerate" | "videoGenerate" | "fileGenerate" | undefined;
     const userId = (req as any).user?.userId;
     try {
-      const { chatId, message, attachments: requestAttachments } = req.body;
+      const { chatId, message, attachments: requestAttachments, webSearchMode } = req.body;
 
       if (!chatId || !message) {
         res.status(400).json({
@@ -142,7 +142,15 @@ export class AIController {
         return;
       }
 
-      await chatService.updateChatTitle(chatId, userId, message);
+      const normalizedSearchMode =
+        webSearchMode === "on" || webSearchMode === "off" || webSearchMode === "auto"
+          ? webSearchMode
+          : "auto";
+
+      // Run chat title update concurrently (non-blocking) to optimize TTFT
+      const titlePromise = chatService.updateChatTitle(chatId, userId, message).catch((err) => {
+        console.warn("[AIController] Background chat title update failed:", err?.message);
+      });
 
       // Resolve context & classify intent through modular Intelligence Layer
       const { hasImage, hasDocument, latestImage, latestDocument, latestAudio } = await intelligenceService.resolveContext(chatId, requestAttachments);
@@ -165,6 +173,7 @@ export class AIController {
         const question = classification.clarificationQuestion;
         res.write(`data: ${JSON.stringify({ token: question })}\n\n`);
         await messageService.createMessage(chatId, "assistant", question);
+        await titlePromise;
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         res.end();
         return;
@@ -199,27 +208,45 @@ export class AIController {
           auditService.log("USAGE_INCREMENTED" as any, userId, { chatId, feature: reservedFeature }, req.ip);
         }
 
+        await titlePromise;
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         res.end();
         return;
       }
 
-      // Default stream completions execution
-      const stream = await streamService.streamResponse(chatId);
+      // Default stream completions execution (with optional live Web Search grounding)
+      const streamPayload = await streamService.streamResponse(chatId, {
+        webSearchMode: normalizedSearchMode,
+        hasAttachments: hasImage || hasDocument || (Array.isArray(requestAttachments) && requestAttachments.length > 0),
+      });
+
+      // Emit webSearch metadata and verified sources immediately so client can show search state
+      if (streamPayload.webSearch.status !== "disabled" || streamPayload.sources.length > 0) {
+        res.write(
+          `data: ${JSON.stringify({
+            webSearch: streamPayload.webSearch,
+            sources: streamPayload.sources,
+          })}\n\n`
+        );
+      }
 
       let fullResponse = "";
 
-      for await (const token of stream) {
+      for await (const token of streamPayload.stream) {
         fullResponse += token;
         res.write(`data: ${JSON.stringify({ token })}\n\n`);
       }
 
-      await messageService.createMessage(chatId, "assistant", fullResponse);
+      await messageService.createMessage(chatId, "assistant", fullResponse, undefined, {
+        sources: streamPayload.sources,
+        webSearch: streamPayload.webSearch,
+      });
 
       if (userId && reservedFeature) {
         auditService.log("USAGE_INCREMENTED" as any, userId, { chatId, feature: reservedFeature }, req.ip);
       }
 
+      await titlePromise;
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       res.end();
       return;

@@ -2,18 +2,22 @@ import {
   Loader2,
   Mic,
   Paperclip,
+  Image as ImageIcon,
   SendHorizontal,
   X,
   FileText,
   AlertCircle,
   RotateCcw,
   Headphones,
+  Globe,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Attachment } from "../../types/api.types";
+import type { Attachment, WebSearchMode } from "../../types/api.types";
 import api from "../../services/api";
+import { aiService } from "../../services/ai.service";
 import { API_BASE_URL } from "../../lib/constants";
 import AiPresence from "../ui/AiPresence";
+import { useMessageStore } from "../../stores/message.store";
 
 interface ChatComposerProps {
   disabled?: boolean;
@@ -26,9 +30,30 @@ interface ChatComposerProps {
 interface UploadingFile {
   id: string;
   name: string;
+  size: number;
+  mimeType: string;
   progress: number;
+  processing: boolean;
   error: string | null;
   file: File;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileTypeLabel(mimeType: string, filename: string): string {
+  if (mimeType.startsWith("image/")) return "IMAGE";
+  if (mimeType === "application/pdf") return "PDF";
+  if (mimeType.includes("wordprocessingml") || mimeType === "application/msword") return "DOCX";
+  if (mimeType.includes("spreadsheet") || mimeType.includes("excel")) return "XLSX";
+  if (mimeType === "text/csv") return "CSV";
+  if (mimeType.startsWith("audio/")) return "AUDIO";
+  if (mimeType.startsWith("video/")) return "VIDEO";
+  const ext = filename.split(".").pop()?.toUpperCase();
+  return ext && ext.length <= 5 ? ext : "FILE";
 }
 
 export default function ChatComposer({
@@ -40,30 +65,48 @@ export default function ChatComposer({
 }: ChatComposerProps) {
   const [message, setMessage] = useState("");
   const [isListening, setIsListening] = useState(false);
-  
-  // Plural attachments and upload states
+  const [isFocused, setIsFocused] = useState(false);
+
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([]);
 
-  // Multilingual Speech Input Lang selection state
+  const { webSearchMode, setWebSearchMode } = useMessageStore();
+  const [searchConfigured, setSearchConfigured] = useState<boolean | null>(null);
+
   const [speechLang, setSpeechLang] = useState(() => {
     return localStorage.getItem("champai_speech_lang") || "en-US";
   });
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+
+  // Query non-secret backend search availability once on mount
+  useEffect(() => {
+    let mounted = true;
+    aiService
+      .getSearchStatus()
+      .then((res) => {
+        if (mounted) setSearchConfigured(res.available);
+      })
+      .catch(() => {
+        if (mounted) setSearchConfigured(null);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Auto-resize textarea on input
   useEffect(() => {
-    if (!textareaRef.current) return;
-
-    textareaRef.current.style.height = "0px";
-    textareaRef.current.style.height =
-      textareaRef.current.scrollHeight + "px";
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.min(el.scrollHeight, 176)}px`;
   }, [message]);
 
-  // Handle forwarded dropped files from AppShell / Chat view
+  // Handle forwarded dropped files from Chat view
   useEffect(() => {
     if (droppedFiles && droppedFiles.files.length > 0) {
       droppedFiles.files.forEach(uploadFile);
@@ -80,11 +123,19 @@ export default function ChatComposer({
 
   const uploadFile = async (file: File) => {
     const fileId = Math.random().toString(36).substring(2, 9);
-    
-    // Add to active upload list
+
     setUploadingFiles((prev) => [
       ...prev,
-      { id: fileId, name: file.name, progress: 0, error: null, file },
+      {
+        id: fileId,
+        name: file.name,
+        size: file.size,
+        mimeType: file.type || "application/octet-stream",
+        progress: 0,
+        processing: false,
+        error: null,
+        file,
+      },
     ]);
 
     try {
@@ -100,23 +151,27 @@ export default function ChatComposer({
             (progressEvent.loaded * 100) / (progressEvent.total || 1)
           );
           setUploadingFiles((prev) =>
-            prev.map((f) => (f.id === fileId ? { ...f, progress } : f))
+            prev.map((f) =>
+              f.id === fileId
+                ? { ...f, progress, processing: progress >= 100 }
+                : f
+            )
           );
         },
       });
 
       const att: Attachment = response.data.attachment;
       setAttachments((prev) => [...prev, att]);
-      
-      // Remove from active uploads on completion
       setUploadingFiles((prev) => prev.filter((f) => f.id !== fileId));
     } catch (err: any) {
       console.error("File upload failed:", file.name, err);
       const errorMsg =
-        err.response?.data?.message || "Upload failed. Click to retry.";
+        err.response?.data?.message || "Upload failed. Check file type or size (max 20MB).";
       setUploadingFiles((prev) =>
         prev.map((f) =>
-          f.id === fileId ? { ...f, error: errorMsg, progress: 0 } : f
+          f.id === fileId
+            ? { ...f, error: errorMsg, progress: 0, processing: false }
+            : f
         )
       );
     }
@@ -125,12 +180,7 @@ export default function ChatComposer({
   const retryUpload = (id: string) => {
     const target = uploadingFiles.find((f) => f.id === id);
     if (!target) return;
-
-    // Reset error state
-    setUploadingFiles((prev) =>
-      prev.map((f) => (f.id === id ? { ...f, error: null, progress: 0 } : f))
-    );
-
+    setUploadingFiles((prev) => prev.filter((f) => f.id !== id));
     uploadFile(target.file);
   };
 
@@ -162,9 +212,7 @@ export default function ChatComposer({
     }
   };
 
-  const handleKeyDown = (
-    e: React.KeyboardEvent<HTMLTextAreaElement>
-  ) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -177,10 +225,6 @@ export default function ChatComposer({
       files.forEach(uploadFile);
     }
     if (e.target) e.target.value = "";
-  };
-
-  const handlePaperclipClick = () => {
-    fileInputRef.current?.click();
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -206,6 +250,12 @@ export default function ChatComposer({
     localStorage.setItem("champai_speech_lang", nextLang);
   };
 
+  const cycleWebSearchMode = () => {
+    const nextMode: WebSearchMode =
+      webSearchMode === "auto" ? "on" : webSearchMode === "on" ? "off" : "auto";
+    setWebSearchMode(nextMode);
+  };
+
   const toggleListening = () => {
     const SpeechRecognition =
       (window as any).SpeechRecognition ||
@@ -219,9 +269,7 @@ export default function ChatComposer({
     }
 
     if (isListening) {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-      }
+      recognitionRef.current?.stop();
       setIsListening(false);
     } else {
       window.speechSynthesis.cancel();
@@ -232,13 +280,10 @@ export default function ChatComposer({
         recognition.interimResults = true;
         recognition.lang = speechLang;
 
-        recognition.onstart = () => {
-          setIsListening(true);
-        };
+        recognition.onstart = () => setIsListening(true);
 
         recognition.onresult = (event: any) => {
           let finalTranscript = "";
-
           for (let i = event.resultIndex; i < event.results.length; ++i) {
             if (event.results[i].isFinal) {
               finalTranscript += event.results[i][0].transcript;
@@ -258,9 +303,7 @@ export default function ChatComposer({
           setIsListening(false);
         };
 
-        recognition.onend = () => {
-          setIsListening(false);
-        };
+        recognition.onend = () => setIsListening(false);
 
         recognitionRef.current = recognition;
         recognition.start();
@@ -271,283 +314,327 @@ export default function ChatComposer({
     }
   };
 
+  const focusTextarea = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button") || target.closest("a") || target.closest("input")) {
+      return;
+    }
+    textareaRef.current?.focus();
+  };
+
   const isUploadingAny = uploadingFiles.some((f) => !f.error);
   const backendRoot = API_BASE_URL.replace("/api", "");
+  const canSend =
+    !disabled &&
+    !isLoading &&
+    !isUploadingAny &&
+    (message.trim().length > 0 || attachments.length > 0);
+
+  const searchLabel =
+    webSearchMode === "on"
+      ? "Web Search: On"
+      : webSearchMode === "off"
+      ? "Web Search: Off"
+      : "Web Search: Auto";
 
   return (
-    <div
-      className="
-        bg-transparent
-        px-6
-        pb-6
-        pt-2
-        transition-all
-        duration-300
-      "
-    >
+    <div className="bg-transparent px-3 sm:px-6 pt-2 pb-safe">
       <div className="mx-auto max-w-4xl">
+        {/* Hidden File & Image Pickers */}
         <input
           type="file"
           ref={fileInputRef}
           onChange={handleFileChange}
           multiple
-          accept="image/*,.pdf,.docx,.doc,.txt,.md,.csv,.xlsx,.xls,.pptx,.ppt,.zip,.mp3,.wav,.mp4"
+          accept=".pdf,.docx,.doc,.txt,.md,.csv,.xlsx,.xls,.pptx,.ppt,.zip,.mp3,.wav,.mp4,image/*"
+          className="hidden"
+        />
+        <input
+          type="file"
+          ref={imageInputRef}
+          onChange={handleFileChange}
+          multiple
+          accept="image/*"
           className="hidden"
         />
 
-        {/* Media Preview Container */}
-        {(attachments.length > 0 || uploadingFiles.length > 0) && (
-          <div className="flex flex-wrap gap-3 mb-4 max-h-48 overflow-y-auto p-1">
-            {/* Completed Uploads */}
-            {attachments.map((att, idx) => {
-              const isImg = att.mimeType.startsWith("image/");
-              const resolvedUrl = att.url.startsWith("http") || att.url.startsWith("data:")
-                ? att.url
-                : `${backendRoot}${att.url}`;
+        {/* Floating Glass Composer Surface */}
+        <div
+          onClick={focusTextarea}
+          className={`
+            galaxy-composer rounded-3xl p-3 sm:p-3.5 cursor-text
+            ${isFocused ? "scale-[1.002]" : ""}
+          `}
+        >
+          {/* Dedicated File & Image Attachment Area */}
+          {(attachments.length > 0 || uploadingFiles.length > 0) && (
+            <div
+              aria-label="Selected attachments"
+              className="flex flex-wrap gap-2.5 mb-3 pb-3 border-b border-slate-200/40 dark:border-white/10 max-h-44 overflow-y-auto"
+            >
+              {attachments.map((att, idx) => {
+                const isImg = att.mimeType.startsWith("image/");
+                const resolvedUrl =
+                  att.url.startsWith("http") || att.url.startsWith("data:")
+                    ? att.url
+                    : `${backendRoot}${att.url}`;
+                const typeLabel = getFileTypeLabel(att.mimeType, att.name);
 
-              return (
+                return (
+                  <div
+                    key={`att-${idx}-${att.name}`}
+                    className="relative flex items-center gap-2.5 rounded-2xl border border-slate-200/60 dark:border-white/10 bg-white/50 dark:bg-slate-900/70 p-2 pr-8 shadow-sm max-w-[240px]"
+                  >
+                    <div className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200/60 dark:border-white/10 bg-slate-100/80 dark:bg-slate-950/80 text-blue-500 overflow-hidden">
+                      {isImg ? (
+                        <img
+                          src={resolvedUrl}
+                          alt={att.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <FileText size={18} />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        {att.name}
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {typeLabel} • {formatFileSize(att.size)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(idx)}
+                      aria-label={`Remove ${att.name}`}
+                      title="Remove attachment"
+                      className="absolute right-1.5 top-1.5 rounded-full p-1 bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:bg-red-500/20 hover:text-red-400 transition"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {uploadingFiles.map((uf) => (
                 <div
-                  key={`att-${idx}`}
-                  className="relative flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-2.5 pr-10 shadow-lg group hover:border-slate-700 transition"
+                  key={`uf-${uf.id}`}
+                  className={`relative flex items-center gap-2.5 rounded-2xl border p-2 pr-8 min-w-[210px] max-w-[260px] transition ${
+                    uf.error
+                      ? "border-red-500/40 bg-red-500/10"
+                      : "border-slate-200/60 dark:border-white/10 bg-white/40 dark:bg-slate-900/50"
+                  }`}
                 >
-                  <div className="relative h-11 w-11 flex items-center justify-center rounded-xl border border-slate-750 bg-slate-950 text-blue-500 overflow-hidden">
-                    {isImg ? (
-                      <img
-                        src={resolvedUrl}
-                        alt="Preview"
-                        className="h-full w-full object-cover"
-                      />
+                  <div className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl bg-slate-100/80 dark:bg-slate-950/80 border border-slate-200/50 dark:border-white/10">
+                    {uf.error ? (
+                      <AlertCircle size={18} className="text-red-500" />
                     ) : (
-                      <FileText size={20} />
+                      <Loader2 size={18} className="animate-spin text-blue-500" />
                     )}
                   </div>
-                  <div className="min-w-0 max-w-[150px]">
-                    <p className="text-xs font-semibold text-white truncate">
-                      {att.name}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {uf.name}
                     </p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
-                      {(att.size / 1024).toFixed(1)} KB
-                    </p>
+                    {uf.error ? (
+                      <div className="mt-0.5 space-y-1">
+                        <p className="text-[10px] text-red-500 dark:text-red-400 leading-tight line-clamp-2">
+                          {uf.error}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => retryUpload(uf.id)}
+                          className="text-[10px] text-blue-500 dark:text-blue-400 font-semibold hover:underline inline-flex items-center gap-1"
+                        >
+                          <RotateCcw size={10} /> Retry
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                          <span>{uf.processing ? "Processing..." : `Uploading ${uf.progress}%`}</span>
+                          <span>{formatFileSize(uf.size)}</span>
+                        </div>
+                        <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1 overflow-hidden">
+                          <div
+                            className="bg-gradient-to-r from-blue-500 to-indigo-500 h-1 rounded-full transition-all duration-200"
+                            style={{ width: `${uf.progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => removeAttachment(idx)}
-                    className="absolute right-2 top-2 rounded-full p-1 bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white transition shadow-sm"
-                    title="Remove File"
+                    onClick={() => cancelUpload(uf.id)}
+                    aria-label={`Cancel ${uf.name}`}
+                    title="Remove"
+                    className="absolute right-1.5 top-1.5 rounded-full p-1 bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:text-white transition"
                   >
                     <X size={12} />
                   </button>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+          )}
 
-            {/* Active Uploads & Errors */}
-            {uploadingFiles.map((uf) => (
-              <div
-                key={`uf-${uf.id}`}
-                className={`relative flex items-center gap-3 rounded-2xl border p-2.5 pr-10 shadow-lg min-w-[200px] transition ${
-                  uf.error
-                    ? "border-red-900/50 bg-red-950/10"
-                    : "border-slate-800 bg-slate-900/30"
-                }`}
-              >
-                <div className="relative h-11 w-11 flex items-center justify-center rounded-xl border border-slate-750 bg-slate-950 text-slate-500">
-                  {uf.error ? (
-                    <AlertCircle size={20} className="text-red-500" />
-                  ) : (
-                    <Loader2 size={20} className="animate-spin text-blue-500" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-white truncate pr-4">
-                    {uf.name}
-                  </p>
-                  {uf.error ? (
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-[10px] text-red-400 font-medium">
-                        Failed
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => retryUpload(uf.id)}
-                        className="text-[10px] text-blue-400 font-bold hover:underline flex items-center gap-0.5"
-                      >
-                        <RotateCcw size={8} /> Retry
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="mt-1 w-full bg-slate-800 rounded-full h-1">
-                      <div
-                        className="bg-blue-600 h-1 rounded-full transition-all duration-300"
-                        style={{ width: `${uf.progress}%` }}
-                      ></div>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => cancelUpload(uf.id)}
-                  className="absolute right-2 top-2 rounded-full p-1 bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white transition shadow-sm"
-                  title="Cancel upload"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div
-          className="
-            flex
-            items-end
-            gap-3
-            rounded-3xl
-            border
-            border-slate-200/50
-            dark:border-slate-800/40
-            p-3
-            shadow-xl
-            bg-white/25
-            dark:bg-slate-950/25
-            backdrop-blur-md
-            transition-all
-            duration-250
-            focus-within:border-blue-500/60
-            focus-within:ring-2
-            focus-within:ring-blue-500/20
-          "
-        >
-          <button
-            type="button"
-            onClick={handlePaperclipClick}
-            disabled={disabled || isLoading || isUploadingAny}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white disabled:opacity-50"
-            title="Attach File"
-          >
-            <Paperclip size={20} />
-          </button>
-
+          {/* Message Input Area */}
           <textarea
             ref={textareaRef}
             rows={1}
             value={message}
             disabled={disabled || isLoading}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
+            aria-label="Message input"
             placeholder={
               isListening
                 ? `Listening in ${speechLang === "ta-IN" ? "Tamil" : "English"}...`
-                : "Message Champ.ai (Paste or Drag files directly)..."
+                : "Ask anything, attach files, or search the web..."
             }
             className="
-              min-h-[28px]
-              max-h-40
-              flex-1
-              resize-none
-              overflow-y-auto
-              bg-transparent
-              text-slate-800
-              dark:text-white
-              placeholder:text-slate-400
-              dark:placeholder:text-slate-500
+              w-full min-h-[40px] max-h-44
+              resize-none overflow-y-auto
+              bg-transparent px-1.5 py-1
+              text-sm sm:text-[15px] leading-relaxed
+              text-slate-900 dark:text-white
+              placeholder:text-slate-400 dark:placeholder:text-slate-400/80
               outline-none
             "
           />
 
-          {/* Multilingual Voice Language Toggle */}
-          <button
-            type="button"
-            onClick={toggleSpeechLang}
-            disabled={disabled || isLoading || isListening}
-            className="
-              rounded-xl
-              px-2.5
-              py-1.5
-              text-xs
-              font-extrabold
-              border
-              border-slate-800
-              bg-slate-950/70
-              text-slate-400
-              hover:text-white
-              transition
-              disabled:opacity-50
-              mb-1
-            "
-            title={`Active Language: ${
-              speechLang === "ta-IN" ? "Tamil" : "English"
-            }. Click to toggle.`}
-          >
-            {speechLang === "ta-IN" ? "தமிழ்" : "EN"}
-          </button>
+          {/* Separated Control Bar */}
+          <div className="mt-2 pt-2 border-t border-slate-200/35 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+            {/* Left Group: Attachments & Web Search */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled || isLoading || isUploadingAny}
+                aria-label="Attach file"
+                title="Attach document or file"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <Paperclip size={16} />
+                <span className="hidden sm:inline">File</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={toggleListening}
-            disabled={disabled || isLoading || isUploadingAny}
-            className={`rounded-xl p-2 transition duration-200 disabled:opacity-50 hover:scale-105 active:scale-95 flex items-center justify-center ${
-              isListening
-                ? "bg-blue-500/10 text-blue-500 border border-blue-500/20"
-                : "text-slate-450 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white"
-            }`}
-            title={isListening ? "Stop Listening" : "Start Voice Input"}
-          >
-            {isListening ? <AiPresence state="listening" size={20} /> : <Mic size={20} />}
-          </button>
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={disabled || isLoading || isUploadingAny}
+                aria-label="Attach image"
+                title="Attach image"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <ImageIcon size={16} />
+                <span className="hidden sm:inline">Image</span>
+              </button>
 
-          {onStartVoiceMode && (
-            <button
-              type="button"
-              onClick={onStartVoiceMode}
-              disabled={disabled || isLoading || isUploadingAny}
-              className="rounded-xl p-2 text-slate-450 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white transition duration-200 hover:scale-105 active:scale-95 flex items-center justify-center"
-              title="Start Real-time Voice Conversation"
-            >
-              <Headphones size={20} />
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={cycleWebSearchMode}
+                disabled={disabled || isLoading}
+                aria-label={searchLabel}
+                aria-pressed={webSearchMode === "on"}
+                title={
+                  searchConfigured === false
+                    ? `${searchLabel} (Server search API key not configured)`
+                    : `${searchLabel} — click to cycle Auto / On / Off`
+                }
+                className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-medium border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50 ${
+                  webSearchMode === "on"
+                    ? "bg-blue-500/20 text-blue-700 dark:text-blue-200 border-blue-400/50 shadow-sm shadow-blue-500/20"
+                    : webSearchMode === "auto"
+                    ? "bg-white/35 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border-slate-300/50 dark:border-white/10 hover:bg-white/55 dark:hover:bg-white/10"
+                    : "bg-transparent text-slate-400 dark:text-slate-500 border-transparent hover:bg-white/30 dark:hover:bg-white/5"
+                }`}
+              >
+                <Globe size={15} className={webSearchMode === "on" ? "text-blue-500 dark:text-blue-300" : ""} />
+                <span>
+                  {webSearchMode === "on"
+                    ? "Web On"
+                    : webSearchMode === "off"
+                    ? "Web Off"
+                    : "Web Auto"}
+                </span>
+              </button>
+            </div>
 
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={
-              disabled ||
-              isLoading ||
-              isUploadingAny ||
-              (message.trim() === "" && attachments.length === 0)
-            }
-            className="
-              flex
-              h-11
-              w-11
-              items-center
-              justify-center
-              rounded-2xl
-              bg-blue-600
-              text-white
-              transition
-              duration-200
-              hover:bg-blue-500
-              hover:scale-105
-              active:scale-95
-              disabled:cursor-not-allowed
-              disabled:opacity-50
-              disabled:scale-100
-            "
-          >
-            {isLoading ? (
-              <Loader2 size={18} className="animate-spin" />
-            ) : (
-              <SendHorizontal size={20} />
-            )}
-          </button>
+            {/* Right Group: Language, Dictation, Voice Mode & Send */}
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                onClick={toggleSpeechLang}
+                disabled={disabled || isLoading || isListening}
+                aria-label={`Speech language: ${speechLang === "ta-IN" ? "Tamil" : "English"}`}
+                title={`Voice input language: ${
+                  speechLang === "ta-IN" ? "Tamil" : "English"
+                } (click to switch)`}
+                className="h-9 px-2.5 rounded-xl text-xs font-bold border border-slate-300/60 dark:border-white/10 bg-white/40 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                {speechLang === "ta-IN" ? "தமிழ்" : "EN"}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleListening}
+                disabled={disabled || isLoading || isUploadingAny}
+                aria-label={isListening ? "Stop voice dictation" : "Start voice dictation"}
+                title={isListening ? "Stop Listening" : "Voice Input"}
+                className={`h-9 w-9 rounded-xl transition flex items-center justify-center disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                  isListening
+                    ? "bg-blue-500/20 text-blue-500 border border-blue-400/40"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {isListening ? <AiPresence state="listening" size={20} /> : <Mic size={18} />}
+              </button>
+
+              {onStartVoiceMode && (
+                <button
+                  type="button"
+                  onClick={onStartVoiceMode}
+                  disabled={disabled || isLoading || isUploadingAny}
+                  aria-label="Start live voice conversation"
+                  title="Live Voice Conversation"
+                  className="h-9 w-9 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition flex items-center justify-center disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <Headphones size={18} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={!canSend}
+                aria-label={isLoading ? "Sending message" : "Send message"}
+                title="Send message"
+                className="
+                  flex h-9 w-10 sm:w-11 items-center justify-center rounded-xl
+                  bg-gradient-to-r from-blue-600 to-indigo-600
+                  hover:from-blue-500 hover:to-indigo-500
+                  text-white shadow-md shadow-indigo-500/25
+                  border border-white/20
+                  transition duration-150
+                  hover:scale-[1.03] active:scale-95
+                  disabled:cursor-not-allowed disabled:opacity-45 disabled:scale-100
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
+                "
+              >
+                {isLoading ? (
+                  <Loader2 size={17} className="animate-spin" />
+                ) : (
+                  <SendHorizontal size={17} />
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-
-        <p className="mt-3 text-center text-xs text-slate-500">
-          Champ.ai can make mistakes. Please verify important information.
-        </p>
       </div>
     </div>
   );

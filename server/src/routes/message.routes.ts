@@ -18,4 +18,18 @@ router.get(
   messageController.getMessages
 );
 
+// Update message feedback (thumbs up / down)
+router.patch(
+  "/:messageId/feedback",
+  authenticate,
+  messageController.updateFeedback
+);
+
+// Delete a message (used for regenerate / retry flows)
+router.delete(
+  "/:messageId",
+  authenticate,
+  messageController.deleteMessage
+);
+
 export default router;
